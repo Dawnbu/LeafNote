@@ -447,15 +447,31 @@ fn arguments(args: impl IntoIterator<Item = String>, cwd: &Path) -> Vec<PathBuf>
         .collect()
 }
 
+#[tauri::command]
+fn updater_available(app: AppHandle) -> bool {
+    cfg!(target_os = "windows")
+        && app
+            .config()
+            .plugins
+            .0
+            .get("updater")
+            .and_then(|config| config.get("pubkey"))
+            .and_then(|key| key.as_str())
+            .is_some_and(|key| !key.trim().is_empty())
+}
+
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
             }
             deliver(app, arguments(args, Path::new(&cwd)));
-        }))
+        }));
+    #[cfg(target_os = "windows")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -530,7 +546,8 @@ fn main() {
             store_session,
             import_settings,
             export_text,
-            print_document
+            print_document,
+            updater_available
         ])
         .build(tauri::generate_context!())
         .expect("failed to initialize LeafNote")

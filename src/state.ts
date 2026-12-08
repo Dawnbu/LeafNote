@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { basename, inside, native, type DiskDocument, type Opened } from './desktop'
+import { normalizeSidebarOrder, type SidebarSection } from './sidebar-order'
 
-export type Mode = 'read' | 'source' | 'split'
+export type EditMode = 'live' | 'source' | 'split'
+export type Mode = 'read' | EditMode
 export type Layout = 'standard' | 'wide' | 'full'
 export interface Settings {
   language: 'zh' | 'en'; theme: 'system' | 'light' | 'dark' | 'paper'; layout: Layout
@@ -39,22 +41,26 @@ export function validateSettings(value: unknown): Settings {
 }
 
 export interface Position { heading: string; offset: number; top: number }
-export interface Tab { path: string; title: string; encoding?: string; pinned?: boolean; mode?: Mode }
+export interface Tab { path: string; title: string; encoding?: string; pinned?: boolean }
 export interface Document extends DiskDocument { draft: string; conflict?: boolean; missing?: boolean }
 export interface Session {
   version: 1; roots: Opened[]; tabs: Tab[]; active: string | null; expanded: string[];
   positions: Record<string, Position>; favorites: Opened[]; recent: Opened[];
   settings: Settings; left: number; right: number; leftOpen: boolean; rightOpen: boolean;
+  sidebarOrder: SidebarSection[]
   drafts: Record<string, { text: string; revision: string; encoding: string }>
 }
 interface State extends Session {
   docs: Record<string, Document>; closed: Tab[]; ready: boolean
+  editing: Partial<Record<string, EditMode>>
+  installingUpdate: boolean
 }
 const base: Session = {
   version: 1, roots: [], tabs: [], active: null, expanded: [], positions: {}, favorites: [], recent: [],
   settings: defaults, left: 240, right: 222, leftOpen: true, rightOpen: true, drafts: {},
+  sidebarOrder: normalizeSidebarOrder(null),
 }
-export const useApp = create<State>(() => ({ ...base, docs: {}, closed: [], ready: false }))
+export const useApp = create<State>(() => ({ ...base, docs: {}, closed: [], ready: false, editing: {}, installingUpdate: false }))
 export const state = useApp.getState
 export const update = useApp.setState
 const errors = new Map<string, string>()
@@ -68,7 +74,7 @@ export function touch(item: Opened) {
   update((s) => ({ recent: [item, ...s.recent.filter((x) => x.path !== item.path)].slice(0, 40) }))
 }
 function snapshot(): Session {
-  const { docs, closed: _closed, ready: _ready, ...saved } = state()
+  const { docs, closed: _closed, ready: _ready, editing: _editing, installingUpdate: _update, ...saved } = state()
   const drafts = { ...saved.drafts }
   for (const doc of Object.values(docs)) {
     if (dirty(doc)) drafts[doc.path] = { text: doc.draft, revision: doc.revision, encoding: doc.encoding }
@@ -83,6 +89,12 @@ export function flush() {
   persistence = persistence.catch(() => {}).then(() => native.persist(saved))
   return persistence
 }
+export async function flushBeforeInstall() {
+  // Saves that fail leave their drafts in memory. Persist those drafts as well.
+  await Promise.allSettled(saves.values())
+  await flush()
+}
+export async function waitForSave(path: string) { await saves.get(path)?.catch(() => {}) }
 useApp.subscribe((next, prev) => {
   if (!next.ready || !prev.ready) return
   clearTimeout(timer)
@@ -93,7 +105,7 @@ export async function initialize() {
   if (raw?.version === 1) {
     const entries = (items: unknown) => Array.isArray(items) ? items.filter((item) =>
       item && typeof item.path === 'string' && typeof item.title === 'string') : []
-    const tabs: Tab[] = entries(raw.tabs)
+    const tabs: Tab[] = entries(raw.tabs).map(({ path, title, encoding, pinned }: Tab) => ({ path, title, encoding, pinned }))
     update({ ...base, roots: entries(raw.roots), tabs, favorites: entries(raw.favorites),
       recent: entries(raw.recent), active: tabs.find((tab) => tab.path === raw.active)?.path ?? tabs[0]?.path ?? null,
       expanded: Array.isArray(raw.expanded) ? raw.expanded.filter((x) => typeof x === 'string') : [],
@@ -103,6 +115,7 @@ export async function initialize() {
       left: Math.max(174, Math.min(450, Number(raw.left) || 240)),
       right: Math.max(170, Math.min(420, Number(raw.right) || 222)),
       leftOpen: raw.leftOpen !== false, rightOpen: raw.rightOpen !== false,
+      sidebarOrder: normalizeSidebarOrder(raw.sidebarOrder),
     })
   }
   update({ ready: true })
@@ -115,8 +128,13 @@ export async function loadDocument(path: string, encoding?: string) {
     const recovered = state().drafts[doc.path]
     const draft = dirty(old) ? old!.draft : recovered?.text ?? doc.text
     const expected = dirty(old) ? old!.revision : recovered?.revision
-    update((s) => ({ docs: { ...s.docs, [doc.path]: { ...doc, draft,
-      revision: expected ?? doc.revision, conflict: draft !== doc.text && !!expected && expected !== doc.revision } } }))
+    update((s) => {
+      const drafts = { ...s.drafts }
+      delete drafts[doc.path]
+      return { drafts, docs: { ...s.docs, [doc.path]: { ...doc, draft,
+        revision: draft !== doc.text ? expected ?? doc.revision : doc.revision,
+        conflict: draft !== doc.text && !!expected && expected !== doc.revision } } }
+    })
     errors.delete(path)
     return doc
   } catch (e) {
@@ -150,13 +168,23 @@ export async function accept(items: Opened[]) {
   for (const item of items.filter((x) => !x.directory)) await openDocument(item.path)
 }
 export function changeDraft(path: string, draft: string) {
-  update((s) => s.docs[path] ? { docs: { ...s.docs, [path]: { ...s.docs[path], draft } } } : {})
+  update((s) => s.editing[path] && s.docs[path] && !s.installingUpdate ?
+    { docs: { ...s.docs, [path]: { ...s.docs[path], draft } } } : {})
+}
+export function setDocumentMode(path: string, mode: Mode) {
+  update((s) => {
+    if (!s.docs[path] || s.installingUpdate) return s
+    const editing = { ...s.editing }
+    if (mode === 'read') delete editing[path]
+    else editing[path] = mode
+    return { editing }
+  })
 }
 export async function save(path: string, overwrite = false): Promise<void> {
   const pending = saves.get(path)
   if (pending) await pending
   const doc = state().docs[path]
-  if (!dirty(doc) || (doc.conflict && !overwrite) || doc.missing) return
+  if (state().installingUpdate || !dirty(doc) || (doc.conflict && !overwrite) || doc.missing) return
   const task = (async () => {
     try {
       const expected = overwrite ? (await native.read(path, doc.encoding)).revision : doc.revision
@@ -175,6 +203,12 @@ export async function reload(path: string) {
   const disk = await native.read(path, state().docs[path]?.encoding)
   update((s) => ({ docs: { ...s.docs, [path]: { ...disk, draft: disk.text } } }))
 }
+export async function discardDraft(path: string) {
+  const doc = state().docs[path]
+  if (!doc) return
+  if (doc.conflict && !doc.missing) { await reload(path); return }
+  update((s) => s.docs[path] ? { docs: { ...s.docs, [path]: { ...s.docs[path], draft: s.docs[path].text } } } : s)
+}
 export function close(paths: string[]) {
   opening++
   update((s) => {
@@ -182,9 +216,10 @@ export function close(paths: string[]) {
     const tabs = s.tabs.filter((tab) => !removed.has(tab.path))
     const docs = { ...s.docs }
     const drafts = { ...s.drafts }
-    for (const path of paths) { delete docs[path]; delete drafts[path] }
+    const editing = { ...s.editing }
+    for (const path of paths) { delete docs[path]; delete drafts[path]; delete editing[path] }
     const index = s.tabs.findIndex((tab) => tab.path === s.active)
-    return { tabs, docs, drafts, active: s.active && removed.has(s.active) ? tabs[Math.min(index, tabs.length - 1)]?.path ?? null : s.active,
+    return { tabs, docs, drafts, editing, active: s.active && removed.has(s.active) ? tabs[Math.min(index, tabs.length - 1)]?.path ?? null : s.active,
       closed: [...s.tabs.filter((tab) => removed.has(tab.path)), ...s.closed].slice(0, 30) }
   })
 }
@@ -200,6 +235,6 @@ export function rewritePaths(source: string, target: string) {
     active: s.active ? map(s.active) : null, tabs: s.tabs.map(item), closed: s.closed.map(item),
     roots: s.roots.map(item), expanded: s.expanded.map(map), recent: s.recent.map(item), favorites: s.favorites.map(item),
     docs: Object.fromEntries(Object.values(s.docs).map((doc) => [map(doc.path), item(doc)])),
-    positions: keys(s.positions), drafts: keys(s.drafts),
+    positions: keys(s.positions), drafts: keys(s.drafts), editing: keys(s.editing),
   }))
 }

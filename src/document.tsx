@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, Pencil, X } from 'lucide-react'
 import { Reader, findAnchor, type WikiResolver } from './markdown/reader'
 import type { Rendered } from './markdown/engine'
 import { outlineTree, searchRanges, sourceNode, type Branch } from './navigation'
@@ -10,11 +10,11 @@ const Editor = lazy(() => import('./editor'))
 export interface Location { path: string; anchor?: string; line?: number; top?: number }
 export type Tr = (zh: string, en: string) => string
 
-export function DocumentView({ doc, rendered, dark, target, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, hideTools, tr }: {
-  doc: Document; rendered: Rendered | null; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
+export function DocumentView({ doc, rendered, renderedSource, dark, target, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools, tr }: {
+  doc: Document; rendered: Rendered | null; renderedSource?: string; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
   resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; nav: (where: Location) => void
   onPosition: (heading: string, progress: number) => void; saving: () => void; extras: MenuItem[]
-  mode: Mode; setMode: (mode: Mode) => void; hideTools: boolean; tr: Tr
+  mode: Mode; setMode: (mode: Mode) => void; toggleEdit: () => void; locked: boolean; hideTools: boolean; tr: Tr
 }) {
   const settings = useApp((s) => s.settings)
   const root = useRef<HTMLElement>(null)
@@ -25,6 +25,12 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
   const [match, setMatch] = useState(0)
   const [ready, setReady] = useState(0)
   const onReady = useCallback(() => setReady((prev) => prev + 1), [])
+  const readerVisible = mode === 'read' || mode === 'split'
+  const preview = useMemo(() => rendered?.blocks && renderedSource !== undefined ? {
+    source: renderedSource, blocks: rendered.blocks, context: { path: doc.path, dark, settings, resolveWiki },
+  } : undefined, [rendered, renderedSource, doc.path, dark, settings, resolveWiki])
+  const location = target?.path === doc.path ? target : null
+  const editorLine = location?.line ?? rendered?.headings.find((heading) => heading.id === location?.anchor)?.line
 
   const measure = useCallback(() => {
     const scroll = scroller.current
@@ -48,7 +54,7 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
     update((s) => ({ positions: { ...s.positions, [doc.path]: position } }))
   }, [doc.path, onPosition, rendered])
   useEffect(() => {
-    if (!rendered || !root.current || !scroller.current || mode === 'source') return
+    if (!rendered || !root.current || !scroller.current || !readerVisible) return
     const scroll = scroller.current
     const article = root.current
     if (restored.current === doc.path) return
@@ -61,9 +67,9 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
       measure()
     })
     return () => cancelAnimationFrame(frame)
-  }, [doc.path, measuredIdentity(rendered), mode, ready, measure])
+  }, [doc.path, measuredIdentity(rendered), readerVisible, ready, measure])
   useEffect(() => {
-    if (mode === 'source') restored.current = ''
+    if (!readerVisible) restored.current = ''
     const scroll = scroller.current
     if (!scroll) return
     let frame = 0
@@ -76,7 +82,7 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
     observer.observe(scroll)
     if (root.current) observer.observe(root.current)
     return () => { scroll.removeEventListener('scroll', handler); observer.disconnect(); cancelAnimationFrame(frame) }
-  }, [mode, measure, ready])
+  }, [readerVisible, measure, ready])
 
   useEffect(() => {
     const article = root.current
@@ -110,16 +116,19 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
     .sort((a, b) => b.path.length - a.path.length)[0]
   const segments = workspace ? [workspace.title, ...doc.path.slice(workspace.path.length).split(/[/\\]/).filter(Boolean)] :
     [tr('外部文件', 'External files'), doc.title]
-  const modes = [{ value: 'read', icon: BookOpen, label: tr('阅读', 'Read') },
+  const modes = [{ value: 'live', icon: BookOpen, label: tr('实时预览', 'Live preview') },
     { value: 'source', icon: Code2, label: tr('源码', 'Source') }, { value: 'split', icon: Columns2, label: tr('分屏', 'Split') }] as const
+  const editLabel = mode === 'read' ? tr('编辑', 'Edit') : tr('返回阅读', 'Return to reading')
   return <>
     {!hideTools && <div className="document-tools">
       <div className="breadcrumbs" title={doc.path}>{segments.map((item, i) =>
         <span key={i}>{i > 0 && <i>/</i>}{item}</span>)}</div>
-      <div className="mode-switch" aria-label={tr('文档模式', 'Document mode')}>
+      {mode !== 'read' && <div className="mode-switch" aria-label={tr('编辑视图', 'Editing view')}>
         {modes.map(({ value, icon: Icon, label }) => <button className={'tool-button' + (mode === value ? ' selected' : '')}
           key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
-      </div>
+      </div>}
+      <button className={'icon-button' + (mode !== 'read' ? ' selected' : '')} aria-label={editLabel} title={editLabel}
+        aria-pressed={mode !== 'read'} disabled={locked} onClick={toggleEdit}><Pencil size={16}/></button>
       <Menu label={tr('阅读布局', 'Reading layout')} labelVisible items={[
         { text: tr('标准', 'Standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
         { text: tr('宽屏', 'Wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
@@ -129,7 +138,7 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
         <ChevronRight className="chevron expanded" size={12}/></Menu>
       <Menu label={tr('文档操作', 'Document actions')} items={extras}><MoreHorizontal size={19}/></Menu>
     </div>}
-    {find && mode !== 'source' && <div className="find-bar">
+    {find && readerVisible && <div className="find-bar">
       <input autoFocus aria-label={tr('在文档中查找', 'Find in document')} value={query}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === 'Enter') { event.preventDefault(); jumpMatch(event.shiftKey ? -1 : 1) }
@@ -140,12 +149,13 @@ export function DocumentView({ doc, rendered, dark, target, find, setFind, resol
       <button className="icon-button" title={tr('下一个', 'Next')} onClick={() => jumpMatch(1)}><ArrowDown size={15}/></button>
       <button className="icon-button" aria-label={tr('关闭查找', 'Close find')} onClick={() => setFind(false)}><X size={15}/></button>
     </div>}
-    <div className={'document-panes mode-' + mode}>
+    <div className={'document-panes mode-' + mode + ' live-width-' + settings.layout}>
       {mode !== 'read' && <Suspense fallback={<p className="notice">{tr('正在打开编辑器…', 'Opening editor…')}</p>}>
-        <Editor doc={doc} dark={dark} line={target?.path === doc.path ? target.line : undefined}
-          change={(draft) => changeDraft(doc.path, draft)} save={saving}/>
+        <Editor doc={doc} dark={dark} line={editorLine}
+          change={(draft) => changeDraft(doc.path, draft)} save={saving}
+          live={mode === 'live'} preview={preview} locked={locked}/>
       </Suspense>}
-      {mode !== 'source' && <div ref={scroller} className={'reader-scroll layout-' + settings.layout}>
+      {readerVisible && <div ref={scroller} className={'reader-scroll layout-' + settings.layout}>
         {rendered?.attributes.length ? <details className="properties">
           <summary>{tr('文档属性', 'Properties')}</summary><dl>{rendered.attributes.map(([key, value]) =>
             <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>

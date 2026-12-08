@@ -1,6 +1,6 @@
 {
   "name": "leafnote",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "@codemirror/lang-markdown": "^6",
     "@codemirror/search": "^6",
     "@codemirror/state": "^6",

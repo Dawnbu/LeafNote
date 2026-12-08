@@ -35,6 +35,24 @@ describe('Markdown pipeline', () => {
     expect(result.html).toContain('style="color:')
     expect(result.html).toContain('data-mermaid')
   })
+  it('maps hydrated preview content to source blocks without changing reader output', async () => {
+    const input = [
+      '# Design', '', '[reference][file]', '', '| A | B |', '| --- | --- |', '| 1 | 2 |', '',
+      '$$', 'E=mc^2', '$$', '', '![图](diagram.png)', '', '~~~mermaid', 'graph LR; A-->B', '~~~', '',
+      '[file]: Design.md', '', '<img src="image.png" onerror="alert(1)">',
+    ].join('\r\n')
+    const reading = await renderMarkdown(input)
+    const { blocks, html } = await renderMarkdown(input, false, true)
+    expect(reading.blocks).toBeUndefined()
+    expect(html).toBe(reading.html)
+    for (const [firstLine, lastLine, markup] of [
+      [1, 1, '<h1'], [3, 3, 'reference</a>'], [5, 7, '<table'], [9, 11, 'katex-display'],
+      [13, 13, 'src="diagram.png"'], [15, 17, 'data-mermaid'],
+    ] as const) {
+      expect(blocks?.find((block) => block.firstLine === firstLine && block.lastLine === lastLine)?.html).toContain(markup)
+    }
+    expect(blocks?.some((block) => block.html.includes('onerror='))).toBe(false)
+  })
 })
 describe('editor line endings', () => {
   it('preserves CRLF and mixed separators when replacing a line', () => {
