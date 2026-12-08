@@ -67,7 +67,7 @@ pnpm test:e2e
 pnpm tauri build --ci
 ```
 
-在 Windows 上构建的 NSIS 安装包位于 `src-tauri/target/release/bundle/nsis/`。真实 WebView2 回归脚本和已验证场景见 [QA](QA.md)。
+在 Windows 上构建的 NSIS 安装包位于 `src-tauri/target/release/bundle/nsis/`。真实 WebView2 回归脚本和已验证场景见 [验收记录](docs/QA.md)。
 
 ### 项目结构
 
@@ -77,10 +77,12 @@ pnpm tauri build --ci
 | [`src-tauri/`](src-tauri/) | Tauri 2 / Rust 本地文件访问、监听、搜索、系统集成和打印 |
 | [`tests/`](tests/) | 渲染单测、浏览器界面测试和 Windows 桌面回归 |
 
-设计与实现文档见 [架构](Overview.md)、[调用链](Flow.md)、[开发记录](Dev-Log.md) 和 [验收记录](QA.md)。
+设计与实现文档见 [架构](docs/Overview.md)、[调用链](docs/Flow.md)、[开发记录](docs/Dev-Log.md) 和 [验收记录](docs/QA.md)。
 
 ## 反馈与贡献
 
 遇到问题时，请提交 [Issue](https://github.com/Dawnbu/LeafNote/issues/new)，附上 LeafNote 版本、操作系统、复现步骤，以及可分享的最小 Markdown 样例。贡献请从 `main` 派生开发分支，运行相关测试后提交以 `main` 为目标的 Pull Request。
 
-本仓库目前公开源码，尚未声明开源许可证。
+## 许可证
+
+LeafNote 采用 [MIT 许可证](LICENSE)。第三方依赖适用其各自的许可证。

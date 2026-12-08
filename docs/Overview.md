@@ -2,7 +2,7 @@
 
 应用以 React 和 Tauri 2 组成单进程产品。React 管理界面，Rust 管理用户授权、本地目录与文档、文件监听、搜索、打印和配置文件。
 
-界面采用经确认的[设计基准](docs/leafnote-design.png)。
+界面采用经确认的[设计基准](leafnote-design.png)。
 
 | 区域 | 职责 |
 |---|---|
