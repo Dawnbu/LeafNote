@@ -1,11 +1,15 @@
-import { useState } from 'react'
-import { native } from './desktop'
+import { useEffect, useState } from 'react'
+import { desktop, native } from './desktop'
 import { defaults, update, useApp, validateSettings, type Settings } from './state'
 import { Modal } from './ui'
 import type { Command } from './search'
+import { releasesUrl, updateInfo, type useUpdater } from './updater'
 
-export function SettingsPanel({ close, commands, report, tr }: {
-  close: () => void; commands: Command[]; report: (message: unknown) => void; tr: (zh: string, en: string) => string
+type Tr = (zh: string, en: string) => string
+type Updater = ReturnType<typeof useUpdater>
+
+export function SettingsPanel({ close, commands, report, tr, updater }: {
+  close: () => void; commands: Command[]; report: (message: unknown) => void; tr: Tr; updater: Updater
 }) {
   const settings = useApp((s) => s.settings)
   const [section, setSection] = useState('appearance')
@@ -75,8 +79,7 @@ export function SettingsPanel({ close, commands, report, tr }: {
                 else delete keys[command.id]
                 change('keys', keys)
               }}/></label>)}
-        {section === 'about' && <div className="about"><strong>LeafNote</strong><span>0.1.0</span>
-          <p>{tr('本地 Markdown 桌面阅读器', 'Local Markdown desktop reader')}</p></div>}
+        {section === 'about' && <About updater={updater} report={report} tr={tr}/>}
       </div>
     </div>
     <footer className="modal-footer">
@@ -88,4 +91,46 @@ export function SettingsPanel({ close, commands, report, tr }: {
       <button className="secondary" onClick={() => update({ settings: defaults })}>{tr('恢复默认', 'Restore defaults')}</button>
     </footer>
   </Modal>
+}
+
+function About({ updater, report, tr }: { updater: Updater; report: (message: unknown) => void; tr: Tr }) {
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof updateInfo>>>()
+  useEffect(() => {
+    let active = true
+    void updateInfo().then((result) => { if (active) setInfo(result) }).catch((error) => { if (active) report(error) })
+    return () => { active = false }
+  }, [report])
+  const { status } = updater
+  const message = {
+    idle: info && !info.available ? tr('此构建请到 GitHub 下载更新。', 'Download updates for this build from GitHub.') : '',
+    checking: tr('正在检查更新…', 'Checking for updates…'),
+    downloading: tr('正在下载更新…', 'Downloading update…'),
+    saving: tr('正在保存会话和草稿…', 'Saving session and drafts…'),
+    installing: tr('正在安装，完成后将自动重启…', 'Installing. LeafNote will restart when finished…'),
+    latest: tr('已是最新版本。', 'You’re on the latest version.'),
+    error: status.stage === 'error' ? {
+      checking: tr('无法检查更新。请检查网络后重试。', 'Could not check for updates. Check your connection and retry.'),
+      downloading: /signature|pubkey|public key/i.test(status.detail) ?
+        tr('安装包签名验证失败。', 'The installer signature could not be verified.') :
+        tr('下载更新失败。请检查网络后重试。', 'Could not download the update. Check your connection and retry.'),
+      saving: tr('无法保存会话和草稿，更新已停止。', 'The update stopped because the session and drafts could not be saved.'),
+      installing: tr('安装更新失败。请重试。', 'Could not install the update. Please retry.'),
+    }[status.failedAt] : '',
+  }[status.stage]
+  return <div className="about">
+    <strong>LeafNote</strong>{info && <span>v{info.version}</span>}
+    <p>{tr('本地 Markdown 桌面阅读器', 'Local Markdown desktop reader')}</p>
+    <div className="about-actions">
+      <button className="secondary" disabled={!info?.available || updater.busy} onClick={() => void updater.run()}>{tr('更新', 'Update')}</button>
+      <a href={releasesUrl} target="_blank" rel="noreferrer" onClick={(event) => {
+        if (!desktop) return
+        event.preventDefault()
+        void native.openUrl(releasesUrl).catch(report)
+      }}>{tr('GitHub 发布页', 'GitHub Releases')}</a>
+    </div>
+    {message && <p role="status" className={status.stage === 'error' ? 'update-error' : undefined}
+      title={status.stage === 'error' ? status.detail : undefined}>{message}
+      {'version' in status && status.version ? ' v' + status.version : ''}</p>}
+    {status.stage === 'downloading' && <progress aria-label={tr('下载进度', 'Download progress')} max={100} value={status.percent}/>}
+  </div>
 }

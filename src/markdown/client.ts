@@ -2,7 +2,7 @@ import type { Rendered } from './engine'
 let worker: Worker | undefined
 let next = 0
 const pending = new Map<number, { resolve: (value: Rendered) => void; reject: (error: string) => void }>()
-export function render(source: string, dark: boolean): Promise<Rendered> {
+export function render(source: string, dark: boolean, preview = false): Promise<Rendered> {
   if (!worker) {
     worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     worker.onmessage = ({ data }: MessageEvent<{ id: number; value: Rendered; error?: string }>) => {
@@ -21,6 +21,6 @@ export function render(source: string, dark: boolean): Promise<Rendered> {
   const id = ++next
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject })
-    worker!.postMessage({ id, source, dark })
+    worker!.postMessage({ id, source, dark, preview })
   })
 }

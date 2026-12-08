@@ -8,9 +8,10 @@ import { DocumentView, Outline, type Location } from './document'
 import { Sidebar } from './sidebar'
 import { SearchPanel, type Command } from './search'
 import { SettingsPanel } from './settings'
+import { useUpdater } from './updater'
 import { Menu, Modal, type MenuItem } from './ui'
-import { accept, activate, close, dirty, flush, initialize, loadDocument, loadError, openDocument, reload,
-  rewritePaths, save, state, update, useApp, type Mode } from './state'
+import { accept, activate, close, dirty, discardDraft, flush, initialize, loadDocument, loadError, openDocument, reload,
+  rewritePaths, save, setDocumentMode, state, update, useApp, waitForSave, type Mode } from './state'
 import { render } from './markdown/client'
 import type { Rendered } from './markdown/engine'
 import { findAnchor, hydrate, linkParts, remote } from './markdown/reader'
@@ -35,7 +36,9 @@ export default function App() {
   const doc = active ? docs[active] : undefined
   const tabs = useApp((s) => s.tabs)
   const tab = tabs.find((t) => t.path === active)
-  const mode = tab?.mode ?? 'read'
+  const mode = useApp((s) => s.active ? s.editing[s.active] ?? 'read' : 'read')
+  const installingUpdate = useApp((s) => s.installingUpdate)
+  const updater = useUpdater()
   const roots = useApp((s) => s.roots)
   const ready = useApp((s) => s.ready)
   const expanded = useApp((s) => s.expanded)
@@ -49,7 +52,7 @@ export default function App() {
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark)
   const [immersive, setImmersive] = useState(false)
   const [changed, setChanged] = useState(0)
-  const [rendered, setRendered] = useState<{ path: string; value: Rendered } | null>(null)
+  const [rendered, setRendered] = useState<{ path: string; source: string; value: Rendered } | null>(null)
   const [failure, setFailure] = useState('')
   const [fileError, setFileError] = useState('')
   const [toast, setToast] = useState('')
@@ -154,6 +157,7 @@ export default function App() {
     void Promise.all(subscriptions).then(initialize).then(async () => { if (mounted) await current.current.incoming() }).catch(current.current.report)
     const windowClose = desktop ? getCurrentWindow().onCloseRequested(async (event) => {
       event.preventDefault()
+      if (state().installingUpdate) return
       try {
         if (await current.current.closeTabs(state().tabs.map((row) => row.path))) await getCurrentWindow().destroy()
       } catch (error) { current.current.report(error) }
@@ -202,17 +206,17 @@ export default function App() {
     if (!active || text === undefined || mode === 'source') return
     let cancelled = false
     const timer = setTimeout(() => {
-      void render(text, dark).then((value) => {
-        if (!cancelled) { setRendered({ path: active, value }); setFailure('') }
+      void render(text, dark, mode === 'live').then((value) => {
+        if (!cancelled) { setRendered({ path: active, source: text, value }); setFailure('') }
       }).catch((error) => { if (!cancelled) setFailure(String(error || 'render-failed')) })
-    }, mode === 'split' ? 150 : 0)
+    }, mode === 'split' || mode === 'live' ? 140 : 0)
     return () => { cancelled = true; clearTimeout(timer) }
   }, [active, text, dark, mode])
   useEffect(() => {
-    if (!doc || !settings.autosave || !dirty(doc) || doc.conflict || doc.missing) return
-    const timer = setTimeout(() => void save(doc.path).catch(report), 1200)
+    if (!doc || mode === 'read' || question || installingUpdate || !settings.autosave || !dirty(doc) || doc.conflict || doc.missing) return
+    const timer = setTimeout(() => { if (!questionRef.current) void save(doc.path).catch(report) }, 1200)
     return () => clearTimeout(timer)
-  }, [doc, settings.autosave, report])
+  }, [doc, mode, question, installingUpdate, settings.autosave, report])
 
   const resolveWiki = useCallback(async (file: string, source: string) => {
     const reference = /\.(md|markdown)$/i.test(file) ? file : file + '.md'
@@ -300,7 +304,31 @@ export default function App() {
       throw reason
     }
   }
-  function setMode(value: Mode) { update((s) => ({ tabs: s.tabs.map((t) => t.path === s.active ? { ...t, mode: value } : t) })) }
+  async function setMode(value: Mode) {
+    const path = state().active
+    if (!path || questionRef.current || state().installingUpdate) return
+    if (!state().editing[path] && value !== 'live') return
+    if (value === 'read') {
+      await waitForSave(path)
+      const doc = state().docs[path]
+      if (!doc || state().active !== path) return
+      if (dirty(doc)) {
+        const choice = await ask({ title: tr('保存更改？', 'Save changes?'), detail: doc.title,
+          choices: [['save', tr('保存', 'Save')], ['discard', tr('放弃修改', 'Discard changes')]] })
+        if (!choice) return
+        if (choice === 'save') {
+          await save(path)
+          if (dirty(state().docs[path])) {
+            report(state().docs[path]?.missing ? tr('找不到原文件，草稿仍可另存。', 'The original file is unavailable. You can export the draft.') : 'disk-conflict')
+            return
+          }
+        } else await discardDraft(path)
+      }
+    }
+    setFind(false)
+    setDocumentMode(path, value)
+  }
+  function toggleEdit() { safely(setMode(mode === 'read' ? 'live' : 'read')) }
   function selectTab(path: string) { setTarget(null); activate(path) }
   async function fileAction(action: string, item: Opened) {
     const { path, title, directory } = item
@@ -436,7 +464,7 @@ export default function App() {
     { id: 'files', title: tr('快速打开', 'Quick open'), key: 'Ctrl+P', run: () => setModal('files') },
     { id: 'commands', title: tr('命令面板', 'Command palette'), key: 'Ctrl+Shift+P', run: () => setModal('commands') },
     { id: 'full', title: tr('工作空间搜索', 'Search workspaces'), key: 'Ctrl+Shift+F', run: () => setModal('full') },
-    { id: 'find', title: tr('在文档中查找', 'Find in document'), key: 'Ctrl+F', disabled: !doc || mode === 'source', run: () => setFind(true) },
+    { id: 'find', title: tr('在文档中查找', 'Find in document'), key: 'Ctrl+F', disabled: !doc || mode === 'source' || mode === 'live', run: () => setFind(true) },
     { id: 'close', title: tr('关闭标签', 'Close tab'), key: 'Ctrl+W', disabled: !active, run: () => active && safely(closeTabs([active])) },
     { id: 'reopen', title: tr('恢复关闭的标签', 'Reopen closed tab'), key: 'Ctrl+Shift+T', run: () => {
       const [last, ...rest] = state().closed
@@ -449,9 +477,10 @@ export default function App() {
     { id: 'left', title: tr('切换工作空间栏', 'Toggle workspace sidebar'), key: 'Ctrl+B', run: () => update({ leftOpen: !leftOpen }) },
     { id: 'right', title: tr('切换文档大纲', 'Toggle outline'), key: 'Ctrl+Shift+B', run: () => update({ rightOpen: !rightOpen }) },
     { id: 'immersion', title: tr('切换沉浸模式', 'Toggle focus mode'), key: 'Ctrl+Shift+L', run: () => setImmersive((v) => !v) },
-    { id: 'read', title: tr('阅读模式', 'Reading mode'), key: 'Ctrl+1', disabled: !doc, run: () => setMode('read') },
-    { id: 'source', title: tr('源码模式', 'Source mode'), key: 'Ctrl+2', disabled: !doc, run: () => setMode('source') },
-    { id: 'split', title: tr('分屏模式', 'Split mode'), key: 'Ctrl+3', disabled: !doc, run: () => setMode('split') },
+    { id: 'edit', title: tr('切换编辑', 'Toggle editing'), disabled: !doc, run: toggleEdit },
+    { id: 'read', title: tr('阅读模式', 'Reading mode'), key: 'Ctrl+1', disabled: !doc || mode === 'read', run: () => safely(setMode('read')) },
+    { id: 'source', title: tr('源码模式', 'Source mode'), key: 'Ctrl+2', disabled: !doc || mode === 'read', run: () => safely(setMode('source')) },
+    { id: 'split', title: tr('分屏模式', 'Split mode'), key: 'Ctrl+3', disabled: !doc || mode === 'read', run: () => safely(setMode('split')) },
     { id: 'save', title: tr('保存', 'Save'), key: 'Ctrl+S', disabled: !doc, run: () => doc && safely(save(doc.path)) },
     { id: 'print', title: tr('打印预览…', 'Print preview…'), key: 'Ctrl+Shift+I', disabled: !doc, run: () => safely(output('print')) },
     { id: 'pdf', title: tr('导出 PDF…', 'Export PDF…'), disabled: !doc, run: () => safely(output('pdf')) },
@@ -465,7 +494,7 @@ export default function App() {
   commandRef.current = commands
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || event.isComposing || state().installingUpdate) return
       if (event.key === 'Escape' && !questionRef.current) { setImmersive(false); return }
       const stroke = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt', event.shiftKey && 'Shift', event.key]
         .filter(Boolean).join('+').toLowerCase()
@@ -506,7 +535,7 @@ export default function App() {
     ...(settings.accent ? { '--accent': settings.accent } : {}),
   } as CSSProperties
   return <div className={'app-shell' + (immersive ? ' immersive' : '')} style={viewStyle}>
-    <header className="app-bar">
+    <header className="app-bar" inert={installingUpdate}>
       <Leaf size={17}/><span className="app-name">LeafNote</span>
       <Menu label={tr('应用菜单', 'App menu')} items={commands.map((command) => ({ text: command.title, run: command.run, disabled: command.disabled }))}><MenuIcon size={16}/></Menu>
       <span className="bar-gap"/>
@@ -517,7 +546,7 @@ export default function App() {
       {immersive && <button className="tool-button" onClick={() => setImmersive(false)}>{tr('退出沉浸模式', 'Exit focus mode')}</button>}
       <button className="icon-button" title={tr('切换大纲栏', 'Toggle outline')} onClick={() => update({ rightOpen: !rightOpen })}><PanelRight size={16}/></button>
     </header>
-    <div className="workbench">
+    <div className="workbench" inert={installingUpdate}>
       {leftOpen && !immersive && <><Sidebar changed={changed} pick={(directory) => safely(pick(directory))}
         settings={() => setModal('settings')} search={() => setModal('files')}
         open={(path) => { setTarget(null); safely(open(path)) }} items={entries} tr={tr}/>{divider('left')}</>}
@@ -589,13 +618,16 @@ export default function App() {
             <button onClick={() => safely(output('markdown'))}>{tr('另存', 'Save as')}</button>
           </div>}
           {failure && mode !== 'source' && <div className="conflict-banner" role="alert" title={failure}>
-            {tr('排版失败，可切换源码查看。', 'Formatting failed. The source is available.')}
-            <button onClick={() => setMode('source')}>{tr('查看源码', 'View source')}</button>
+            {tr('排版失败，仍可使用源码。', 'Formatting failed. The source is still available.')}
+            {mode === 'read' ? <button onClick={toggleEdit}>{tr('进入编辑', 'Enter editing')}</button> :
+              <button onClick={() => safely(setMode('source'))}>{tr('切换到源码', 'Switch to source')}</button>}
           </div>}
           <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target}
+            renderedSource={rendered?.path === doc.path ? rendered.source : undefined}
             find={find} setFind={setFind} resolveWiki={resolveWiki} onLink={(href, source) => safely(link(href, source))}
             nav={(where) => safely(navigate(where))} onPosition={onPosition}
-            saving={() => safely(save(doc.path))} mode={mode} setMode={setMode} hideTools={immersive} tr={tr}
+            saving={() => { if (!questionRef.current) safely(save(doc.path)) }} mode={mode} setMode={(value) => safely(setMode(value))}
+            toggleEdit={toggleEdit} locked={installingUpdate} hideTools={immersive} tr={tr}
             extras={[
               { text: tr('切换沉浸模式', 'Toggle focus mode'), run: () => setImmersive((value) => !value) },
               { text: tr('保存', 'Save'), run: () => safely(save(doc.path)), disabled: !dirty(doc) || !!doc.conflict },
@@ -624,7 +656,7 @@ export default function App() {
         collapsed={folds} setCollapsed={(id) => setFolds((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id])}
         jump={(anchor) => active && safely(navigate({ path: active, anchor }))} tr={tr}/></>}
     </div>
-    {modal === 'settings' && <SettingsPanel close={() => setModal(null)} report={report} commands={commands} tr={tr}/>}
+    {modal === 'settings' && <SettingsPanel close={() => setModal(null)} report={report} commands={commands} updater={updater} tr={tr}/>}
     {modal && modal !== 'settings' && <SearchPanel key={modal} mode={modal} tr={tr} commands={commands} close={() => setModal(null)}
       choose={(hit) => safely(navigate({ path: hit.path, line: hit.line ?? undefined }))}/>}
     {question && <Modal open close={() => answer(null)} title={question.title} className="question-modal">

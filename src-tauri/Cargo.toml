@@ -1,6 +1,6 @@
 [package]
 name = "leafnote"
-version = "0.1.0"
+version = "0.1.1"
 license = "MIT"
 edition = "2021"
 
@@ -23,6 +23,7 @@ ignore = "0.4"
 mime_guess = "2"
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-updater = "^2.14.1"
 webview2-com = "0.39"
 windows-core = "0.62"
 

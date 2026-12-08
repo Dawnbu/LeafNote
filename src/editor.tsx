@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { basicSetup } from 'codemirror'
-import { EditorState } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { markdown } from '@codemirror/lang-markdown'
 import { openSearchPanel } from '@codemirror/search'
 import type { Document } from './state'
+import { livePreview, showPreview, type PreviewContext } from './live-preview'
+import type { PreviewBlock } from './markdown/engine'
 
 export function restoreLineEndings(original: string, normalized: string) {
   const breaks = original.match(/\r\n|\r|\n/g) ?? []
@@ -25,34 +27,64 @@ export function restoreLineEndings(original: string, normalized: string) {
   }).join('')
 }
 
-export default function Editor({ doc, dark, line, change, save }: {
+export default function Editor({ doc, dark, line, change, save, live, preview, locked }: {
   doc: Document; dark: boolean; line?: number; change: (draft: string) => void; save: () => void
+  live: boolean; preview?: { source: string; blocks: PreviewBlock[]; context: PreviewContext }; locked: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
-  const current = useRef({ doc, change, save })
-  current.current = { doc, change, save }
+  const liveExtension = useRef(new Compartment())
+  const themeExtension = useRef(new Compartment())
+  const editableExtension = useRef(new Compartment())
+  const current = useRef({ doc, change, save, dark, live, preview, locked, line })
+  current.current = { doc, change, save, dark, live, preview, locked, line }
   const path = doc.path
+  function syncPreview(editor: EditorView) {
+    const { doc, preview, live } = current.current
+    if (!live || !preview || editor.composing || preview.source !== doc.draft ||
+        doc.draft.replace(/\r\n?/g, '\n') !== editor.state.doc.toString()) return
+    editor.dispatch({ effects: showPreview.of(preview) })
+  }
   useEffect(() => {
+    const { doc, dark, live, locked, line } = current.current
+    const initial = EditorState.create({
+      doc: doc.draft.replace(/\r\n?/g, '\n'),
+      extensions: [basicSetup, markdown(), EditorView.lineWrapping,
+        themeExtension.current.of(EditorView.theme({}, { dark })),
+        editableExtension.current.of(EditorState.readOnly.of(locked)),
+        liveExtension.current.of(live ? livePreview : []),
+        Prec.highest(keymap.of([{ key: 'Mod-s', run: () => { current.current.save(); return true } },
+          { key: 'Mod-f', run: openSearchPanel }])),
+        EditorView.updateListener.of((event) => {
+          if (event.docChanged && !event.transactions.some((tr) => tr.annotation(EditorViewExternal))) {
+            const { doc: original, change } = current.current
+            const draft = restoreLineEndings(original.draft, event.state.doc.toString())
+            current.current.doc = { ...original, draft }
+            change(draft)
+          }
+        }),
+      ],
+    })
     const editor = new EditorView({
       parent: container.current!,
-      state: EditorState.create({
-        doc: current.current.doc.draft.replace(/\r\n?/g, '\n'),
-        extensions: [basicSetup, markdown(), EditorView.lineWrapping, EditorView.theme({}, { dark }),
-          keymap.of([{ key: 'Mod-s', run: () => { current.current.save(); return true } },
-            { key: 'Mod-f', run: openSearchPanel }]),
-          EditorView.updateListener.of((event) => {
-            if (event.docChanged && !event.transactions.some((tr) => tr.annotation(EditorViewExternal))) {
-              const { doc: original, change } = current.current
-              change(restoreLineEndings(original.draft, event.state.doc.toString()))
-            }
-          }),
-        ],
-      }),
+      state: initial,
     })
     view.current = editor
-    return () => { editor.destroy(); view.current = null }
-  }, [path, dark])
+    if (line) editor.dispatch({ selection: { anchor: initial.doc.line(Math.min(line, initial.doc.lines)).from }, scrollIntoView: true })
+    const finished = () => syncPreview(editor)
+    editor.dom.addEventListener('leafnote-composition-finished', finished)
+    editor.focus()
+    return () => { editor.dom.removeEventListener('leafnote-composition-finished', finished); editor.destroy(); view.current = null }
+  }, [path])
+  useEffect(() => {
+    view.current?.dispatch({ effects: themeExtension.current.reconfigure(EditorView.theme({}, { dark })) })
+  }, [dark])
+  useEffect(() => {
+    view.current?.dispatch({ effects: editableExtension.current.reconfigure(EditorState.readOnly.of(locked)) })
+  }, [locked])
+  useEffect(() => {
+    view.current?.dispatch({ effects: liveExtension.current.reconfigure(live ? livePreview : []) })
+  }, [live])
   useEffect(() => {
     const editor = view.current
     const content = doc.draft.replace(/\r\n?/g, '\n')
@@ -60,6 +92,9 @@ export default function Editor({ doc, dark, line, change, save }: {
       editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: content }, annotations: EditorViewExternal.of(true) })
     }
   }, [doc.draft])
+  useEffect(() => {
+    if (view.current) syncPreview(view.current)
+  }, [live, preview, doc.draft])
   useEffect(() => {
     const editor = view.current
     if (line && editor) {
@@ -70,5 +105,4 @@ export default function Editor({ doc, dark, line, change, save }: {
   return <div className="editor" ref={container}/>
 }
 
-import { Annotation } from '@codemirror/state'
 const EditorViewExternal = Annotation.define<boolean>()

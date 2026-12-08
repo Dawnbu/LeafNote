@@ -15,7 +15,8 @@ import type { Element, Root as HtmlRoot } from 'hast'
 import type { Root, PhrasingContent } from 'mdast'
 
 export interface Heading { id: string; level: number; title: string; line: number }
-export interface Rendered { html: string; headings: Heading[]; attributes: [string, string][]; words: number }
+export interface PreviewBlock { firstLine: number; lastLine: number; html: string }
+export interface Rendered { html: string; headings: Heading[]; attributes: [string, string][]; words: number; blocks?: PreviewBlock[] }
 
 function plain(node: Element): string {
   return node.children.map((n) => n.type === 'text' ? n.value :
@@ -106,11 +107,15 @@ let loadedHighlighter: ReturnType<Awaited<ReturnType<typeof shiki>>['createHighl
 const cache = new Map<string, Rendered>()
 let weight = 0
 
-export async function renderMarkdown(source: string, dark = false): Promise<Rendered> {
-  const key = (dark ? '1' : '0') + source
+export async function renderMarkdown(source: string, dark = false, preview = false): Promise<Rendered> {
+  const key = (dark ? '1' : '0') + (preview ? '1' : '0') + source
   const cached = cache.get(key)
   if (cached) { cache.delete(key); cache.set(key, cached); return cached }
   const tree = syntaxParser.parse(source.replace(/^\uFEFF/, ''))
+  const ranges = preview ? tree.children.flatMap((node) => {
+    if (!node.position || node.type === 'yaml' || node.type === 'definition' || node.type === 'footnoteDefinition') return []
+    return [{ firstLine: node.position.start.line, lastLine: node.position.end.line }]
+  }) : []
   const metadata = tree.children.find((node) => node.type === 'yaml')
   let attributes: Rendered['attributes'] = []
   if (metadata?.type === 'yaml') {
@@ -168,15 +173,41 @@ export async function renderMarkdown(source: string, dark = false): Promise<Rend
       if (styled) pre.children = styled.children
     } catch { /* keep the original source */ }
   }
-  const output = math ? await unified().use((await import('rehype-katex')).default, { strict: 'ignore', trust: false }).run(html) : html
+  // Wrap mapped root nodes before KaTeX, which replaces the nodes holding their positions.
+  // This also keeps reference links and footnotes resolved with the whole document context.
+  const wrappers = new Map<Element, number>()
+  if (preview) {
+    let index = 0
+    html.children = html.children.map((node) => {
+      if (node.type !== 'element' || !node.position) return node
+      const { start, end } = node.position
+      while (ranges[index] && ranges[index].lastLine < start.line) index++
+      if (!ranges[index] || ranges[index].firstLine > start.line || end.line > ranges[index].lastLine) return node
+      const wrapper: Element = { type: 'element', tagName: 'div', properties: {}, children: [node] }
+      wrappers.set(wrapper, index)
+      return wrapper
+    })
+  }
+  const output = (math ? await unified().use((await import('rehype-katex')).default, { strict: 'ignore', trust: false }).run(html) : html) as HtmlRoot
+  const snippets = new Map<number, string>()
+  if (preview) output.children = output.children.flatMap((node) => {
+    const i = node.type === 'element' ? wrappers.get(node) : undefined
+    if (i === undefined || node.type !== 'element') return [node]
+    const content = out.stringify({ type: 'root', children: node.children } as HtmlRoot)
+    snippets.set(i, (snippets.get(i) ?? '') + content)
+    return node.children as HtmlRoot['children']
+  })
+  const blocks = preview ? Array.from(snippets, ([index, rendered]) => ({ ...ranges[index], html: rendered })) : undefined
   const words = (source.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[A-Za-z0-9]+(?:['-][A-Za-z0-9]+)*/gu) ?? []).length
-  const result = { html: out.stringify(output as HtmlRoot), headings, attributes, words }
-  const size = key.length + result.html.length
+  const result = { html: out.stringify(output), headings, attributes, words, blocks }
+  const measure = (key: string, value: Rendered) => key.length + value.html.length +
+    (value.blocks?.reduce((sum, block) => sum + block.html.length, 0) ?? 0)
+  const size = measure(key, result)
   if (size <= 4_000_000) {
     while (cache.size >= 12 || weight + size > 4_000_000) {
       const first = cache.keys().next().value
       if (first === undefined) break
-      weight -= first.length + cache.get(first)!.html.length
+      weight -= measure(first, cache.get(first)!)
       cache.delete(first)
     }
     cache.set(key, result)

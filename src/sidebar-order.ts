@@ -1,0 +1,19 @@
+export const sidebarSections = ['workspace', 'external', 'favorites', 'open'] as const
+export type SidebarSection = typeof sidebarSections[number]
+
+export function isSidebarSection(value: unknown): value is SidebarSection {
+  return sidebarSections.some((section) => section === value)
+}
+
+export function normalizeSidebarOrder(value: unknown): SidebarSection[] {
+  const saved = Array.isArray(value) ? value.filter(isSidebarSection) : []
+  return [...new Set([...saved, ...sidebarSections])]
+}
+
+export function moveSidebarSection(order: SidebarSection[], source: SidebarSection,
+  target: SidebarSection, side: 'before' | 'after') {
+  if (source === target || !order.includes(source) || !order.includes(target)) return order
+  const next = order.filter((item) => item !== source)
+  next.splice(next.indexOf(target) + (side === 'after' ? 1 : 0), 0, source)
+  return next.every((item, index) => item === order[index]) ? order : next
+}

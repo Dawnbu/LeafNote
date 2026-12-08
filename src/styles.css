@@ -56,7 +56,7 @@ svg { flex-shrink: 0; }
 .secondary { background: var(--surface); border: 1px solid var(--line); padding: 7px 11px; }
 .secondary:hover { background: var(--hover); }
 .selected { color: var(--accent-text); background: var(--selection); }
-.file-search { display: flex; align-items: center; gap: 7px; margin: 0 12px 10px; padding: 0 8px; height: 31px; border-radius: 5px; background: var(--control); color: var(--muted); text-align: left; }
+.file-search { display: flex; align-items: center; flex-shrink: 0; gap: 7px; margin: 12px 12px 4px; padding: 0 8px; height: 31px; border-radius: 5px; background: var(--control); color: var(--muted); text-align: left; }
 .file-search span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail-scroll, .outline-scroll { flex: 1; position: relative; overflow: auto; scrollbar-width: thin; }
 .tree, .rail-group { margin: 0 9px; }
@@ -70,9 +70,15 @@ svg { flex-shrink: 0; }
 .chevron.expanded, details[open] > summary svg { transform: rotate(90deg); }
 .rail-add { padding: 5px 8px; margin: 2px 10px; color: var(--accent-text); border-radius: 5px; }
 .rail-group { border-top: 1px solid var(--line); padding: 7px 0; margin-top: 8px; }
-.rail-group h2, .rail-group summary { display: flex; align-items: center; gap: 4px; justify-content: space-between; margin: 0; padding: 4px 8px; font-size: 13px; font-weight: 650; list-style: none; }
-.rail-group summary { cursor: pointer; }
-.rail-group summary::-webkit-details-marker { display: none; }
+.sidebar-section { position: relative; }
+.sidebar-section:first-child { border-top-color: transparent; margin-top: 0; }
+.sidebar-section .tree { margin: 0; }
+.sidebar-section-head { display: flex; align-items: center; gap: 1px; min-height: 29px; }
+.sidebar-section-title { display: flex; align-items: center; flex: 1; gap: 4px; min-width: 0; padding: 4px; font-size: 13px; font-weight: 650; text-align: left; }
+.sidebar-grip { cursor: grab; touch-action: none; color: var(--muted); }
+.sidebar-grip:active { cursor: grabbing; }
+.sidebar-section[data-drop]::after { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent); pointer-events: none; }
+.sidebar-section[data-drop="after"]::after { inset: auto 0 0; }
 .rail-group p, .outline-scroll > p { color: var(--muted); font-size: 12px; margin: 7px 8px; }
 .rail-foot, .progress-box { flex-shrink: 0; margin: 0 13px; border-top: 1px solid var(--line); padding: 9px 0; }
 .tabbar { display: flex; flex: 0 0 38px; align-items: stretch; overflow: auto hidden; background: var(--chrome); scrollbar-width: thin; }
@@ -96,6 +102,12 @@ svg { flex-shrink: 0; }
 .editor .cm-editor { height: 100%; }
 .editor .cm-scroller { font-family: var(--mono-font); }
 .mode-split .editor { border-right: 1px solid var(--line); }
+.mode-live .cm-gutters { display: none; }
+.mode-live .cm-scroller { padding: 28px clamp(17px, 4.2%, 54px) 24px; }
+.mode-live .cm-content { width: 100%; min-width: 0; margin-inline: auto; }
+.mode-live.live-width-standard .cm-content { max-width: 740px; }
+.mode-live.live-width-wide .cm-content { max-width: var(--wide-limit); }
+.mode-live .cm-live-block { display: flow-root; padding: 0 4px; white-space: normal; cursor: text; }
 .reader-scroll { flex: 1 1 50%; min-width: 0; overflow: auto; padding: 32px clamp(17px, 4.2%, 54px) 0; scrollbar-width: thin; }
 .reader-scroll > * { margin-inline: auto; }
 .layout-standard > * { max-width: 740px; }
@@ -170,6 +182,10 @@ progress::-webkit-progress-value { border-radius: 6px; background: var(--accent)
 .about { padding: 20px 7px; }
 .about strong { font-size: 20px; margin-right: 8px; }
 .about p { margin-top: 10px; color: var(--muted); }
+.about-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.about-actions a { color: var(--accent-text); }
+.about .update-error { color: var(--danger); }
+.about progress { max-width: 280px; }
 .toast { position: fixed; z-index: 25; bottom: 16px; right: 16px; max-width: min(530px, 90vw); display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / .12); overflow-wrap: anywhere; }
 .zoom-modal { width: min(1120px, 94vw); padding: 12px; }
 .zoom-tools { display: flex; gap: 9px; align-items: center; justify-content: flex-end; }
