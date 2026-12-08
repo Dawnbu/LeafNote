@@ -1,0 +1,86 @@
+# LeafNote
+
+**面向本地文件的 Markdown 桌面阅读器。**
+
+[![最新版本](https://img.shields.io/github/v/release/Dawnbu/LeafNote?label=Release)](https://github.com/Dawnbu/LeafNote/releases/latest) [![构建检查](https://github.com/Dawnbu/LeafNote/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Dawnbu/LeafNote/actions/workflows/check.yml)
+
+[下载 Windows 版](https://github.com/Dawnbu/LeafNote/releases/latest) · [功能](#功能) · [从源码运行](#从源码运行) · [反馈问题](https://github.com/Dawnbu/LeafNote/issues/new)
+
+在一个窗口中打开项目文档、笔记目录和独立 Markdown 文件。左侧浏览文件，中间阅读或编辑，右侧通过文档大纲定位章节。LeafNote 直接读取磁盘上的文件，核心功能可离线使用。
+
+![LeafNote 在 Windows 上的实际界面。左侧为工作空间和外部文件，中间显示中文 Markdown、Mermaid 和表格，右侧为文档大纲。](docs/leafnote-screenshot.png)
+
+## 安装
+
+1. 打开 [GitHub Releases](https://github.com/Dawnbu/LeafNote/releases/latest)，在 **Assets** 中下载 `LeafNote_<版本>_x64-setup.exe`。
+2. 运行安装程序并打开 LeafNote。
+3. 选择 **打开文件夹** 来浏览项目文档，或选择 **打开文件** 直接阅读 `.md` 或 `.markdown` 文件。也可以把文件或目录拖进窗口。
+
+Windows x64 是当前正式打包和验收的平台。安装包尚未签名，发布页提供 SHA-256 校验值。安装依赖 Microsoft Edge WebView2，缺少运行时时安装程序会尝试联网获取。
+
+macOS 和 Linux 已纳入构建检查配置，当前发布不提供这两个平台的安装包，原生运行仍待实机验证。
+
+## 功能
+
+| 场景 | 能力 |
+| --- | --- |
+| 浏览文档 | 多工作空间、独立外部文件、标签页、收藏、最近阅读和会话恢复 |
+| 阅读与渲染 | CommonMark、GFM、Shiki 代码高亮、KaTeX 公式、Mermaid、表格、脚注、引用提示及 Obsidian 风格链接 |
+| 定位内容 | 可折叠的大纲、章节跳转、阅读进度、位置恢复、文内查找、文件快速查找和工作空间全文搜索 |
+| 修改文件 | 源码编辑、分屏预览、文件变更监听和保存冲突处理。保存时保留编码及换行风格 |
+| 导出与布局 | Markdown、HTML、Windows PDF 导出与打印预览。支持标准、宽屏、全宽和沉浸式阅读，以及浅色、深色和护眼主题 |
+
+自动保存和网络图片默认关闭。文件夹外的本地资源需要通过文件或文件夹选择器授权。应用不依赖云端服务，也不上传文档内容。
+
+### 常用快捷键
+
+| 操作 | Windows |
+| --- | --- |
+| 打开文件 / 打开文件夹 | `Ctrl+O` / `Ctrl+Shift+O` |
+| 快速打开 / 命令面板 | `Ctrl+P` / `Ctrl+Shift+P` |
+| 文内查找 / 工作空间搜索 | `Ctrl+F` / `Ctrl+Shift+F` |
+| 阅读 / 源码 / 分屏 | `Ctrl+1` / `Ctrl+2` / `Ctrl+3` |
+| 保存 / 关闭标签 | `Ctrl+S` / `Ctrl+W` |
+| 切换工作空间栏 / 文档大纲 | `Ctrl+B` / `Ctrl+Shift+B` |
+| 沉浸模式 / 全屏 | `Ctrl+Shift+L` / `F11` |
+
+## 从源码运行
+
+需要 Node.js 24、pnpm（与 `package.json` 中的 `packageManager` 一致）、Rust stable 和对应平台的 Tauri 系统依赖。Windows 上需安装 MSVC C++ Build Tools 及 WebView2。见 [Tauri 环境准备](https://v2.tauri.app/start/prerequisites/)。
+
+```bash
+git clone https://github.com/Dawnbu/LeafNote.git
+cd LeafNote
+pnpm install --frozen-lockfile
+pnpm tauri dev
+```
+
+桌面开发使用 `pnpm tauri dev`，其中包括文件系统和原生对话框。`pnpm dev` 单独启动前端，只适用于浏览器界面调试。
+
+### 测试和打包
+
+```bash
+pnpm test
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm tauri build --ci
+```
+
+在 Windows 上构建的 NSIS 安装包位于 `src-tauri/target/release/bundle/nsis/`。真实 WebView2 回归脚本和已验证场景见 [QA](QA.md)。
+
+### 项目结构
+
+| 路径 | 内容 |
+| --- | --- |
+| [`src/`](src/) | React / TypeScript 界面、会话状态、Markdown 渲染、编辑和导航 |
+| [`src-tauri/`](src-tauri/) | Tauri 2 / Rust 本地文件访问、监听、搜索、系统集成和打印 |
+| [`tests/`](tests/) | 渲染单测、浏览器界面测试和 Windows 桌面回归 |
+
+设计与实现文档见 [架构](Overview.md)、[调用链](Flow.md)、[开发记录](Dev-Log.md) 和 [验收记录](QA.md)。
+
+## 反馈与贡献
+
+遇到问题时，请提交 [Issue](https://github.com/Dawnbu/LeafNote/issues/new)，附上 LeafNote 版本、操作系统、复现步骤，以及可分享的最小 Markdown 样例。贡献请从 `main` 派生开发分支，运行相关测试后提交以 `main` 为目标的 Pull Request。
+
+本仓库目前公开源码，尚未声明开源许可证。

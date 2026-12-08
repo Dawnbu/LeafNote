@@ -1,0 +1,38 @@
+# JavaScript dependencies and build output
+/node_modules/
+/dist/
+/.vite/
+/coverage/
+*.tsbuildinfo
+
+# Tauri and Rust generated files
+/src-tauri/target/
+/src-tauri/gen/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+*.pfx
+*.p12
+*.pem
+*.key
+
+# Test artifacts and diagnostic logs
+/playwright-report/
+/playwright/.cache/
+/test-results/
+/blob-report/
+*.log
+
+# IDE and operating system files
+/.idea/
+/.vscode/
+/.vs/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo

@@ -1,0 +1,70 @@
+.markdown-body {
+  font-family: var(--body-font, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
+  font-size: var(--body-size, 16px); line-height: var(--body-leading, 1.8);
+  overflow-wrap: anywhere; color: var(--ink, #292b2d);
+}
+.markdown-body :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; line-height: 1.32; margin: 1.2em 0 .48em; scroll-margin-top: 20px; }
+.markdown-body h1 { font-size: 2.15em; letter-spacing: -.025em; }
+.markdown-body h2 { font-size: 1.55em; letter-spacing: -.015em; }
+.markdown-body h3 { font-size: 1.24em; }
+.markdown-body h4 { font-size: 1.08em; }
+.markdown-body h5, .markdown-body h6 { font-size: 1em; }
+.markdown-body > :first-child { margin-top: 0; }
+.markdown-body p { margin: 0 0 var(--paragraph-gap, 12px); }
+.markdown-body h1 + p { color: var(--muted, #676d74); }
+.markdown-body a { color: var(--accent-text, #426580); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.markdown-body hr { border: 0; border-top: 1px solid var(--line, #ddd); margin: 1.3em 0; }
+.markdown-body :is(ul,ol) { padding-left: 1.5em; margin: .55em 0 .9em; }
+.markdown-body ul { list-style: disc; }
+.markdown-body ol { list-style: decimal; }
+.markdown-body li + li { margin-top: .16em; }
+.markdown-body .task-list-item { list-style: none; }
+.markdown-body .task-list-item input { margin-inline: -1.3em .3em; vertical-align: baseline; }
+.markdown-body blockquote { border-left: 3px solid var(--line, #ddd); padding: .35em 1em; margin: .8em 0; color: var(--muted, #676d74); }
+.markdown-body blockquote > :last-child, .markdown-body .callout > :last-child { margin-bottom: 0; }
+.markdown-body .callout, .markdown-body .embedded { border-radius: 6px; padding: .7em 1em; margin: .85em 0; background: var(--control, #f3f4f4); }
+.markdown-body .callout-title { font-weight: 650; }
+.markdown-body .callout-warning, .markdown-body .callout-caution { background: var(--warning, #f6efe1); }
+.markdown-body mark { background: #f4e4a3; color: #322b17; border-radius: 3px; padding: 0 .13em; }
+.markdown-body :not(pre) > code, .markdown-body kbd { background: var(--control, #f1f2f3); border-radius: 4px; padding: .12em .28em; }
+.markdown-body code, .markdown-body pre { font-family: var(--mono-font, Consolas, monospace); font-size: .87em; }
+.markdown-body pre code { font-size: inherit; }
+.markdown-body pre {
+  position: relative; padding: 2.25em 1em .8em; margin: .8em 0 1.15em; line-height: 1.6;
+  white-space: pre; overflow: auto; border: 1px solid var(--line, #e2e4e5); border-radius: 6px; background: var(--control, #f3f4f4);
+}
+.markdown-body pre::before { content: attr(data-language); font: 11px var(--mono-font, monospace); position: absolute; top: 7px; left: 13px; color: var(--muted, #676d74); }
+.markdown-body pre[data-diagram-error]::before { content: "Mermaid — source"; }
+.markdown-body .copy-code { position: absolute; top: 4px; right: 5px; padding: 2px 6px; border-radius: 4px; color: var(--muted, #676d74); background: var(--surface, #fff); }
+.markdown-body.wrap-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.markdown-body.number-code pre { counter-reset: code-line; }
+.markdown-body.number-code pre .line::before { content: counter(code-line); counter-increment: code-line; display: inline-block; min-width: 2.3em; color: var(--muted, #666); user-select: none; }
+.markdown-body .table-scroll { overflow: auto; margin: .9em 0 1.2em; }
+.markdown-body table { min-width: 100%; border-collapse: collapse; font-size: .94em; }
+.markdown-body th, .markdown-body td { padding: .36em .75em; border: 1px solid var(--line, #ddd); min-width: 3.5em; vertical-align: top; }
+.markdown-body th { text-align: start; background: var(--control, #f1f2f3); font-weight: 650; }
+.markdown-body img, .markdown-body svg { max-width: 100%; height: auto; }
+.markdown-body img { display: inline-block; vertical-align: middle; cursor: zoom-in; object-fit: contain; }
+.markdown-body .image-placeholder { color: var(--muted, #666); text-decoration: underline dotted; cursor: pointer; }
+.markdown-body .diagram { background: var(--control, #f4f5f6); border-radius: 6px; padding: 1em; margin-bottom: 1em; text-align: center; overflow: auto; cursor: zoom-in; }
+.markdown-body .diagram svg { display: block; width: 100%; margin-inline: auto; max-height: 460px; }
+.markdown-body .katex-display { overflow: auto hidden; padding: .25em 0; }
+.markdown-body section.footnotes { border-top: 1px solid var(--line, #ddd); margin-top: 2em; color: var(--muted, #666); }
+.markdown-body .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+body:not(.html-export) > .print-content {
+  position: fixed; width: min(760px, 100%); left: -20000px; top: 0; color-scheme: light;
+  --ink: #222; --muted: #575d63; --accent-text: #426580; --line: #dedfe0; --control: #f3f4f4; --warning: #f6efe1;
+}
+body.html-export { margin: 32px auto; padding: 0 24px; max-width: 1060px; height: auto; overflow: visible; }
+@media print {
+  html, body, #root { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body:has(> .print-content) > :not(.print-content) { display: none !important; }
+  body:not(.html-export) > .print-content { position: static; width: auto; font-size: 11pt; color: #222; display: block; print-color-adjust: exact; }
+  .markdown-body :is(h1,h2,h3,h4,h5,h6) { break-after: avoid; }
+  .markdown-body :is(img,.diagram) { max-height: 210mm; break-inside: avoid; }
+  .markdown-body pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }
+  .markdown-body .table-scroll { overflow: visible; }
+  .markdown-body table { display: table; width: 100%; overflow: visible; table-layout: fixed; }
+  .markdown-body thead { display: table-header-group; }
+  .markdown-body tr { break-inside: avoid; }
+}

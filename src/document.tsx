@@ -1,0 +1,193 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, X } from 'lucide-react'
+import { Reader, findAnchor, type WikiResolver } from './markdown/reader'
+import type { Rendered } from './markdown/engine'
+import { outlineTree, searchRanges, sourceNode, type Branch } from './navigation'
+import { changeDraft, state, update, useApp, type Document, type Mode } from './state'
+import { Menu, type MenuItem } from './ui'
+
+const Editor = lazy(() => import('./editor'))
+export interface Location { path: string; anchor?: string; line?: number; top?: number }
+export type Tr = (zh: string, en: string) => string
+
+export function DocumentView({ doc, rendered, dark, target, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, hideTools, tr }: {
+  doc: Document; rendered: Rendered | null; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
+  resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; nav: (where: Location) => void
+  onPosition: (heading: string, progress: number) => void; saving: () => void; extras: MenuItem[]
+  mode: Mode; setMode: (mode: Mode) => void; hideTools: boolean; tr: Tr
+}) {
+  const settings = useApp((s) => s.settings)
+  const root = useRef<HTMLElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const restored = useRef('')
+  const [query, setQuery] = useState('')
+  const [matches, setMatches] = useState<Range[]>([])
+  const [match, setMatch] = useState(0)
+  const [ready, setReady] = useState(0)
+  const onReady = useCallback(() => setReady((prev) => prev + 1), [])
+
+  const measure = useCallback(() => {
+    const scroll = scroller.current
+    const article = root.current
+    if (!scroll || !article || !rendered) return
+    const top = scroll.getBoundingClientRect().top
+    let current = rendered.headings[0]?.id ?? ''
+    let offset = 0
+    const ids = new Set(rendered.headings.map((heading) => heading.id))
+    for (const heading of article.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')) {
+      if (!ids.has(heading.id) || heading.closest('.embedded')) continue
+      const relative = heading.getBoundingClientRect().top - top
+      if (relative > 80) break
+      current = heading.id
+      offset = -relative
+    }
+    const span = scroll.scrollHeight - scroll.clientHeight
+    const progress = span > 1 ? Math.round(100 * scroll.scrollTop / span) : 100
+    onPosition(current, progress)
+    const position = { heading: current, offset, top: scroll.scrollTop }
+    update((s) => ({ positions: { ...s.positions, [doc.path]: position } }))
+  }, [doc.path, onPosition, rendered])
+  useEffect(() => {
+    if (!rendered || !root.current || !scroller.current || mode === 'source') return
+    const scroll = scroller.current
+    const article = root.current
+    if (restored.current === doc.path) return
+    const position = state().positions[doc.path]
+    const frame = requestAnimationFrame(() => {
+      restored.current = doc.path
+      scroll.scrollTop = position?.top ?? 0
+      const heading = position?.heading && position.top > 0 ? findAnchor(article, position.heading) : null
+      if (heading && position) scroll.scrollTop += heading.getBoundingClientRect().top - scroll.getBoundingClientRect().top + position.offset
+      measure()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [doc.path, measuredIdentity(rendered), mode, ready, measure])
+  useEffect(() => {
+    if (mode === 'source') restored.current = ''
+    const scroll = scroller.current
+    if (!scroll) return
+    let frame = 0
+    const handler = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => { frame = 0; measure() })
+    }
+    scroll.addEventListener('scroll', handler, { passive: true })
+    const observer = new ResizeObserver(handler)
+    observer.observe(scroll)
+    if (root.current) observer.observe(root.current)
+    return () => { scroll.removeEventListener('scroll', handler); observer.disconnect(); cancelAnimationFrame(frame) }
+  }, [mode, measure, ready])
+
+  useEffect(() => {
+    const article = root.current
+    const scroll = scroller.current
+    if (!target || target.path !== doc.path || !article || !scroll) return
+    const node = target.anchor ? findAnchor(article, target.anchor) : target.line ? sourceNode(article, target.line) : null
+    if (node) {
+      scroll.scrollTo({ top: scroll.scrollTop + node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    } else if (target.top != null || !target.anchor) scroll.scrollTo({ top: target.top ?? 0 })
+  }, [target, doc.path, ready, mode])
+
+  useEffect(() => {
+    setMatches(find && root.current ? searchRanges(root.current, query) : [])
+    setMatch(0)
+  }, [query, rendered, find, ready])
+  useEffect(() => {
+    if (!window.CSS?.highlights || !globalThis.Highlight) return
+    CSS.highlights.set('leafnote-find', new Highlight(...matches))
+    if (matches[match]) CSS.highlights.set('leafnote-current', new Highlight(matches[match]))
+    return () => { CSS.highlights.delete('leafnote-find'); CSS.highlights.delete('leafnote-current') }
+  }, [matches, match])
+  const jumpMatch = (step: number) => {
+    if (!matches.length || !scroller.current) return
+    const next = (match + step + matches.length) % matches.length
+    setMatch(next)
+    const scroll = scroller.current
+    scroll.scrollTop += matches[next].getBoundingClientRect().top - scroll.getBoundingClientRect().top - 85
+  }
+  const workspace = state().roots.filter((row) => doc.path.startsWith(row.path + (row.path.includes('\\') ? '\\' : '/')))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  const segments = workspace ? [workspace.title, ...doc.path.slice(workspace.path.length).split(/[/\\]/).filter(Boolean)] :
+    [tr('外部文件', 'External files'), doc.title]
+  const modes = [{ value: 'read', icon: BookOpen, label: tr('阅读', 'Read') },
+    { value: 'source', icon: Code2, label: tr('源码', 'Source') }, { value: 'split', icon: Columns2, label: tr('分屏', 'Split') }] as const
+  return <>
+    {!hideTools && <div className="document-tools">
+      <div className="breadcrumbs" title={doc.path}>{segments.map((item, i) =>
+        <span key={i}>{i > 0 && <i>/</i>}{item}</span>)}</div>
+      <div className="mode-switch" aria-label={tr('文档模式', 'Document mode')}>
+        {modes.map(({ value, icon: Icon, label }) => <button className={'tool-button' + (mode === value ? ' selected' : '')}
+          key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
+      </div>
+      <Menu label={tr('阅读布局', 'Reading layout')} labelVisible items={[
+        { text: tr('标准', 'Standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
+        { text: tr('宽屏', 'Wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
+        { text: tr('全宽', 'Full width'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'full' } })) },
+        ...extras.slice(0, 1),
+      ]}>{settings.layout === 'wide' ? tr('宽屏', 'Wide') : settings.layout === 'full' ? tr('全宽', 'Full width') : tr('标准', 'Standard')}
+        <ChevronRight className="chevron expanded" size={12}/></Menu>
+      <Menu label={tr('文档操作', 'Document actions')} items={extras}><MoreHorizontal size={19}/></Menu>
+    </div>}
+    {find && mode !== 'source' && <div className="find-bar">
+      <input autoFocus aria-label={tr('在文档中查找', 'Find in document')} value={query}
+        onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
+          if (event.key === 'Enter') { event.preventDefault(); jumpMatch(event.shiftKey ? -1 : 1) }
+          if (event.key === 'Escape') { event.stopPropagation(); setFind(false) }
+        }}/>
+      <span>{matches.length ? match + 1 : 0} / {matches.length}</span>
+      <button className="icon-button" title={tr('上一个', 'Previous')} onClick={() => jumpMatch(-1)}><ArrowUp size={15}/></button>
+      <button className="icon-button" title={tr('下一个', 'Next')} onClick={() => jumpMatch(1)}><ArrowDown size={15}/></button>
+      <button className="icon-button" aria-label={tr('关闭查找', 'Close find')} onClick={() => setFind(false)}><X size={15}/></button>
+    </div>}
+    <div className={'document-panes mode-' + mode}>
+      {mode !== 'read' && <Suspense fallback={<p className="notice">{tr('正在打开编辑器…', 'Opening editor…')}</p>}>
+        <Editor doc={doc} dark={dark} line={target?.path === doc.path ? target.line : undefined}
+          change={(draft) => changeDraft(doc.path, draft)} save={saving}/>
+      </Suspense>}
+      {mode !== 'source' && <div ref={scroller} className={'reader-scroll layout-' + settings.layout}>
+        {rendered?.attributes.length ? <details className="properties">
+          <summary>{tr('文档属性', 'Properties')}</summary><dl>{rendered.attributes.map(([key, value]) =>
+            <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+        </details> : null}
+        {rendered ? <Reader path={doc.path} html={rendered.html} reader={root} dark={dark}
+          resolveWiki={resolveWiki} onLink={onLink} onReady={onReady}/> : <p className="notice">{tr('正在排版…', 'Formatting…')}</p>}
+        {rendered && <div className="reader-end"><button className="tool-button" onClick={() => nav({ path: doc.path, top: 0 })}>
+          <ArrowUp size={15}/>{tr('返回顶部', 'Back to top')}</button></div>}
+      </div>}
+    </div>
+  </>
+}
+const measuredIdentity = (rendered: Rendered | null) => !!rendered
+
+export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump, tr }: {
+  rendered: Rendered | null; active: string; progress: number; collapsed: string[]
+  setCollapsed: (id: string) => void; jump: (id: string) => void; tr: Tr
+}) {
+  const scroll = useRef<HTMLDivElement>(null)
+  useEffect(() => { scroll.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' }) }, [active])
+  function rows(items: Branch[], depth = 0) {
+    return items.map((item) => <div key={item.id}>
+      <div className={'outline-row' + (active === item.id ? ' selected' : '')} style={{ paddingLeft: 6 + depth * 12 }}>
+        {item.children.length > 0 && <button className="icon-button outline-toggle"
+          aria-label={collapsed.includes(item.id) ? tr('展开', 'Expand') : tr('折叠', 'Collapse')}
+          aria-expanded={!collapsed.includes(item.id)} onClick={() => setCollapsed(item.id)}>
+          <ChevronRight className={collapsed.includes(item.id) ? 'chevron' : 'chevron expanded'} size={12}/></button>}
+        <button title={item.title} aria-current={active === item.id ? 'location' : undefined} onClick={() => jump(item.id)}>{item.title}</button>
+        <Menu label={tr('复制标题锚点', 'Copy heading anchor')} items={[
+          { text: tr('复制锚点', 'Copy anchor'), run: () => void navigator.clipboard.writeText('#' + item.id) },
+        ]}><MoreHorizontal size={13}/></Menu>
+      </div>
+      {!collapsed.includes(item.id) && rows(item.children, depth + 1)}
+    </div>)
+  }
+  return <aside className="outline" aria-label={tr('文档大纲', 'Document outline')}>
+    <header className="rail-head"><strong>{tr('文档大纲', 'Outline')}</strong></header>
+    <div className="outline-scroll" ref={scroll}>
+      {rendered?.headings.length ? rows(outlineTree(rendered.headings)) : <p>{tr('暂无标题', 'No headings')}</p>}
+    </div>
+    <footer className="progress-box"><span>{tr('阅读进度', 'Reading progress')} · {progress}%</span>
+      <progress aria-label={tr('阅读进度', 'Reading progress')} max="100" value={progress}/>
+    </footer>
+  </aside>
+}
