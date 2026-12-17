@@ -47,7 +47,7 @@ export interface Session {
   version: 1; roots: Opened[]; tabs: Tab[]; active: string | null; expanded: string[];
   positions: Record<string, Position>; favorites: Opened[]; recent: Opened[];
   settings: Settings; left: number; right: number; leftOpen: boolean; rightOpen: boolean;
-  sidebarOrder: SidebarSection[]
+  sidebarOrder: SidebarSection[]; sidebarOrderVersion: 2
   drafts: Record<string, { text: string; revision: string; encoding: string }>
 }
 interface State extends Session {
@@ -58,7 +58,7 @@ interface State extends Session {
 const base: Session = {
   version: 1, roots: [], tabs: [], active: null, expanded: [], positions: {}, favorites: [], recent: [],
   settings: defaults, left: 240, right: 222, leftOpen: true, rightOpen: true, drafts: {},
-  sidebarOrder: normalizeSidebarOrder(null),
+  sidebarOrder: normalizeSidebarOrder(null), sidebarOrderVersion: 2,
 }
 export const useApp = create<State>(() => ({ ...base, docs: {}, closed: [], ready: false, editing: {}, installingUpdate: false }))
 export const state = useApp.getState
@@ -115,7 +115,7 @@ export async function initialize() {
       left: Math.max(174, Math.min(450, Number(raw.left) || 240)),
       right: Math.max(170, Math.min(420, Number(raw.right) || 222)),
       leftOpen: raw.leftOpen !== false, rightOpen: raw.rightOpen !== false,
-      sidebarOrder: normalizeSidebarOrder(raw.sidebarOrder),
+      sidebarOrder: normalizeSidebarOrder(raw.sidebarOrder, raw.sidebarOrderVersion),
     })
   }
   update({ ready: true })

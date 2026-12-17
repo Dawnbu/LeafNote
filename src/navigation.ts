@@ -24,6 +24,44 @@ export function sourceNode(root: HTMLElement, line: number) {
   }
   return best
 }
+export function readingPosition(scroll: HTMLElement, source: string) {
+  const article = scroll.querySelector('article')
+  if (!article) return
+  const { top, bottom } = scroll.getBoundingClientRect()
+  function textPosition(node: Node, offset: number) {
+    const block = node.parentElement?.closest<HTMLElement>('[data-source-line]')
+    if (!block || !(node instanceof Text) || block.closest('.embedded')) return
+    const first = Number(block.dataset.sourceLine)
+    const prefix = node.data.slice(0, offset).split('\n')
+    const line = first + prefix.length - 1
+    const text = node.data.split('\n')[prefix.length - 1]
+    const start = source.split(/\r\n?|\n/, line)[line - 1]?.indexOf(text) ?? -1
+    return start < 0 ? { line: first } : { line, column: start + prefix.at(-1)!.length }
+  }
+  const selection = window.getSelection()
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+  if (range && article.contains(range.startContainer)) {
+    const rect = range.getClientRects()[0]
+    if (rect && rect.bottom > top && rect.top < bottom) {
+      const point = textPosition(range.startContainer, range.startOffset)
+      if (point) return { ...point, editorTop: Math.max(0, rect.top - top) }
+    }
+  }
+  // Use the first readable block, even after scrolling away from an outline or search hit.
+  for (const node of article.querySelectorAll<HTMLElement>('[data-source-line]')) {
+    const rect = node.getBoundingClientRect()
+    if (rect.bottom <= top + 8 || !rect.height || node.closest('.embedded')) continue
+    if (rect.top < top && node.matches('ul,ol,blockquote,table,thead,tbody')) continue
+    if (rect.top < top) {
+      const caret = document.caretPositionFromPoint?.(rect.left + 1, top + 12)
+      if (caret && node.contains(caret.offsetNode)) {
+        const point = textPosition(caret.offsetNode, caret.offset)
+        if (point) return point
+      }
+    }
+    return { line: Number(node.dataset.sourceLine) }
+  }
+}
 export function searchRanges(root: HTMLElement, query: string) {
   const matches: Range[] = []
   if (!query.trim()) return matches

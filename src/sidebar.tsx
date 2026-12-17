@@ -7,8 +7,9 @@ import { Menu, type MenuItem } from './ui'
 import { isSidebarSection, moveSidebarSection, type SidebarSection } from './sidebar-order'
 
 type Row = Opened & { depth: number; root?: boolean }
-export const Sidebar = memo(function Sidebar({ pick, settings, search, open, items, changed, tr }: {
+export const Sidebar = memo(function Sidebar({ pick, settings, search, open, closeAll, items, changed, tr }: {
   pick: (directory: boolean) => void; settings: () => void; search: () => void
+  closeAll: () => void
   open: (path: string) => void; items: (item: Opened, root?: boolean) => MenuItem[]
   changed: number; tr: (zh: string, en: string) => string
 }) {
@@ -193,6 +194,8 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, ite
             {labels[section]}
           </button>
           {section === 'workspace' && workspaceActions}
+          {section === 'open' && <button className="tool-button close-all" disabled={!tabs.length}
+            onClick={closeAll}>{tr('全部关闭', 'Close all')}</button>}
           <button className="icon-button sidebar-grip" aria-label={tr('调整' + labels[section] + '位置', 'Reorder ' + labels[section])}
             title={tr('拖动区块，或按 Alt + ↑ / ↓', 'Drag section, or press Alt + ↑ / ↓')}
             onPointerDown={(event) => {

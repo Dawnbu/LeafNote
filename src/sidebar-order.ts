@@ -1,12 +1,13 @@
-export const sidebarSections = ['workspace', 'external', 'favorites', 'open'] as const
+export const sidebarSections = ['open', 'workspace', 'external', 'favorites'] as const
 export type SidebarSection = typeof sidebarSections[number]
 
 export function isSidebarSection(value: unknown): value is SidebarSection {
   return sidebarSections.some((section) => section === value)
 }
 
-export function normalizeSidebarOrder(value: unknown): SidebarSection[] {
+export function normalizeSidebarOrder(value: unknown, version = 1): SidebarSection[] {
   const saved = Array.isArray(value) ? value.filter(isSidebarSection) : []
+  if (version === 1 && saved.join() === 'workspace,external,favorites,open') return [...sidebarSections]
   return [...new Set([...saved, ...sidebarSections])]
 }
 

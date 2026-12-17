@@ -74,6 +74,7 @@ svg { flex-shrink: 0; }
 .sidebar-section:first-child { border-top-color: transparent; margin-top: 0; }
 .sidebar-section .tree { margin: 0; }
 .sidebar-section-head { display: flex; align-items: center; gap: 1px; min-height: 29px; }
+.sidebar-section-head .close-all { font-size: 12px; color: var(--muted); padding-inline: 3px; }
 .sidebar-section-title { display: flex; align-items: center; flex: 1; gap: 4px; min-width: 0; padding: 4px; font-size: 13px; font-weight: 650; text-align: left; }
 .sidebar-grip { cursor: grab; touch-action: none; color: var(--muted); }
 .sidebar-grip:active { cursor: grabbing; }

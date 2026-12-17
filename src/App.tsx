@@ -5,6 +5,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isMac } from './platform'
 import { basename, desktop, inside, join, native, parent, type Hit, type Opened } from './desktop'
 import { DocumentView, Outline, type Location } from './document'
+import { readingPosition } from './navigation'
 import { Sidebar } from './sidebar'
 import { SearchPanel, type Command } from './search'
 import { SettingsPanel } from './settings'
@@ -61,6 +62,7 @@ export default function App() {
   const questionRef = useRef<Question | null>(null)
   const [find, setFind] = useState(false)
   const [target, setTarget] = useState<Location | null>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({ heading: '', progress: 0 })
   const [folds, setFolds] = useState<string[]>([])
   const [printing, setPrinting] = useState(false)
@@ -114,6 +116,9 @@ export default function App() {
   async function closeTabs(paths: string[], exiting = false) {
     const discards: string[] = []
     for (const path of paths) {
+      const recovered = state().drafts[path]
+      if (!exiting && recovered && !state().docs[path]) await loadDocument(path, recovered.encoding)
+      await waitForSave(path)
       const doc = state().docs[path]
       if (!dirty(doc)) continue
       const choice = await ask({ title: tr('保存更改？', 'Save changes?'), detail: doc.title,
@@ -307,7 +312,11 @@ export default function App() {
   async function setMode(value: Mode) {
     const path = state().active
     if (!path || questionRef.current || state().installingUpdate) return
-    if (!state().editing[path] && value !== 'live') return
+    if (!state().editing[path]) {
+      if (value !== 'live') return
+      const point = scroller.current && readingPosition(scroller.current, state().docs[path].draft)
+      setTarget(point ? { path, ...point } : null)
+    }
     if (value === 'read') {
       await waitForSave(path)
       const doc = state().docs[path]
@@ -324,6 +333,7 @@ export default function App() {
           }
         } else await discardDraft(path)
       }
+      setTarget(null)
     }
     setFind(false)
     setDocumentMode(path, value)
@@ -548,6 +558,7 @@ export default function App() {
     </header>
     <div className="workbench" inert={installingUpdate}>
       {leftOpen && !immersive && <><Sidebar changed={changed} pick={(directory) => safely(pick(directory))}
+        closeAll={() => safely(closeTabs(tabs.map((tab) => tab.path)))}
         settings={() => setModal('settings')} search={() => setModal('files')}
         open={(path) => { setTarget(null); safely(open(path)) }} items={entries} tr={tr}/>{divider('left')}</>}
       <main className="document-area">
@@ -622,7 +633,7 @@ export default function App() {
             {mode === 'read' ? <button onClick={toggleEdit}>{tr('进入编辑', 'Enter editing')}</button> :
               <button onClick={() => safely(setMode('source'))}>{tr('切换到源码', 'Switch to source')}</button>}
           </div>}
-          <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target}
+          <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target} scroller={scroller}
             renderedSource={rendered?.path === doc.path ? rendered.source : undefined}
             find={find} setFind={setFind} resolveWiki={resolveWiki} onLink={(href, source) => safely(link(href, source))}
             nav={(where) => safely(navigate(where))} onPosition={onPosition}

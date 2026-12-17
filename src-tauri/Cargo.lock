@@ -2111,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "leafnote"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "dunce",
  "encoding_rs",
