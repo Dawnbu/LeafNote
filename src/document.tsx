@@ -7,10 +7,11 @@ import { changeDraft, state, update, useApp, type Document, type Mode } from './
 import { Menu, type MenuItem } from './ui'
 
 const Editor = lazy(() => import('./editor'))
-export interface Location { path: string; anchor?: string; line?: number; top?: number }
+export interface Location { path: string; anchor?: string; line?: number; column?: number; editorTop?: number; top?: number }
 export type Tr = (zh: string, en: string) => string
 
-export function DocumentView({ doc, rendered, renderedSource, dark, target, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools, tr }: {
+export function DocumentView({ doc, rendered, renderedSource, dark, target, scroller, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools, tr }: {
+  scroller: React.RefObject<HTMLDivElement | null>
   doc: Document; rendered: Rendered | null; renderedSource?: string; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
   resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; nav: (where: Location) => void
   onPosition: (heading: string, progress: number) => void; saving: () => void; extras: MenuItem[]
@@ -18,7 +19,6 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, find
 }) {
   const settings = useApp((s) => s.settings)
   const root = useRef<HTMLElement>(null)
-  const scroller = useRef<HTMLDivElement>(null)
   const restored = useRef('')
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Range[]>([])
@@ -128,7 +128,9 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, find
           key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
       </div>}
       <button className={'icon-button' + (mode !== 'read' ? ' selected' : '')} aria-label={editLabel} title={editLabel}
-        aria-pressed={mode !== 'read'} disabled={locked} onClick={toggleEdit}><Pencil size={16}/></button>
+        aria-pressed={mode !== 'read'} disabled={locked} onMouseDown={(event) => {
+          if (mode === 'read') event.preventDefault()
+        }} onClick={toggleEdit}><Pencil size={16}/></button>
       <Menu label={tr('阅读布局', 'Reading layout')} labelVisible items={[
         { text: tr('标准', 'Standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
         { text: tr('宽屏', 'Wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
@@ -151,7 +153,7 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, find
     </div>}
     <div className={'document-panes mode-' + mode + ' live-width-' + settings.layout}>
       {mode !== 'read' && <Suspense fallback={<p className="notice">{tr('正在打开编辑器…', 'Opening editor…')}</p>}>
-        <Editor doc={doc} dark={dark} line={editorLine}
+        <Editor doc={doc} dark={dark} line={editorLine} column={location?.column} margin={location?.editorTop}
           change={(draft) => changeDraft(doc.path, draft)} save={saving}
           live={mode === 'live'} preview={preview} locked={locked}/>
       </Suspense>}

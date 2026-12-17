@@ -27,8 +27,9 @@ export function restoreLineEndings(original: string, normalized: string) {
   }).join('')
 }
 
-export default function Editor({ doc, dark, line, change, save, live, preview, locked }: {
-  doc: Document; dark: boolean; line?: number; change: (draft: string) => void; save: () => void
+export default function Editor({ doc, dark, line, column = 0, margin = 32, change, save, live, preview, locked }: {
+  doc: Document; dark: boolean; line?: number; column?: number; margin?: number
+  change: (draft: string) => void; save: () => void
   live: boolean; preview?: { source: string; blocks: PreviewBlock[]; context: PreviewContext }; locked: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -36,8 +37,8 @@ export default function Editor({ doc, dark, line, change, save, live, preview, l
   const liveExtension = useRef(new Compartment())
   const themeExtension = useRef(new Compartment())
   const editableExtension = useRef(new Compartment())
-  const current = useRef({ doc, change, save, dark, live, preview, locked, line })
-  current.current = { doc, change, save, dark, live, preview, locked, line }
+  const current = useRef({ doc, change, save, dark, live, preview, locked })
+  current.current = { doc, change, save, dark, live, preview, locked }
   const path = doc.path
   function syncPreview(editor: EditorView) {
     const { doc, preview, live } = current.current
@@ -46,7 +47,7 @@ export default function Editor({ doc, dark, line, change, save, live, preview, l
     editor.dispatch({ effects: showPreview.of(preview) })
   }
   useEffect(() => {
-    const { doc, dark, live, locked, line } = current.current
+    const { doc, dark, live, locked } = current.current
     const initial = EditorState.create({
       doc: doc.draft.replace(/\r\n?/g, '\n'),
       extensions: [basicSetup, markdown(), EditorView.lineWrapping,
@@ -70,7 +71,6 @@ export default function Editor({ doc, dark, line, change, save, live, preview, l
       state: initial,
     })
     view.current = editor
-    if (line) editor.dispatch({ selection: { anchor: initial.doc.line(Math.min(line, initial.doc.lines)).from }, scrollIntoView: true })
     const finished = () => syncPreview(editor)
     editor.dom.addEventListener('leafnote-composition-finished', finished)
     editor.focus()
@@ -98,10 +98,11 @@ export default function Editor({ doc, dark, line, change, save, live, preview, l
   useEffect(() => {
     const editor = view.current
     if (line && editor) {
-      const from = editor.state.doc.line(Math.min(line, editor.state.doc.lines)).from
-      editor.dispatch({ selection: { anchor: from }, scrollIntoView: true })
+      const row = editor.state.doc.line(Math.min(line, editor.state.doc.lines))
+      const anchor = row.from + Math.min(column, row.length)
+      editor.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: margin }) })
     }
-  }, [line, path])
+  }, [line, column, margin, path])
   return <div className="editor" ref={container}/>
 }
 
