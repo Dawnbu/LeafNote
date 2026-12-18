@@ -57,7 +57,7 @@ const executable = resolve(process.env.LEAFNOTE_TEST_EXE ?? 'src-tauri/target/de
 let processHandle
 let browser
 let launchCount = 0
-async function launch(args) {
+async function launch(args, workspaceName = '工作空间') {
   const port = await freePort()
   const url = 'http://127.0.0.1:' + port
   const env = { ...process.env, LEAFNOTE_TEST_DATA: join(base, 'session'),
@@ -77,7 +77,7 @@ async function launch(args) {
   page.on('response', (response) => { if (response.status() >= 400) console.error('HTTP', response.status(), response.url()) })
   page.on('requestfailed', (request) => console.error('Request failed:', request.url(), request.failure()))
   page.on('console', (message) => { if (message.type() === 'error') console.error('Browser:', message.text()) })
-  await expect(page.getByRole('complementary', { name: '工作空间' })).toBeVisible({ timeout: 30000 })
+  await expect(page.getByRole('complementary', { name: workspaceName })).toBeVisible({ timeout: 30000 })
   return page
 }
 async function stop() {
@@ -280,6 +280,13 @@ try {
   await expect(restoredCloseAll).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Project Docs', exact: true })).toBeVisible()
   assert.equal(await readFile(external, 'utf8'), '# 外部笔记\n\n真实文件来自另一目录。\n')
+  await page.getByRole('button', { name: '切换界面语言' }).click()
+  await page.getByRole('menuitemradio', { name: 'English' }).click()
+  await expect.poll(async () => JSON.parse(await readFile(join(base, 'session', 'session.json'), 'utf8')).settings.language).toBe('en')
+  await stop()
+  page = await launch([], 'Workspace')
+  await expect(page.getByRole('button', { name: 'Switch language' })).toHaveText('English')
+  await expect(page.getByRole('button', { name: 'Project Docs', exact: true })).toBeVisible()
   console.log('Windows desktop smoke passed. Screenshots and fixtures:', base)
 } catch (error) {
   const page = browser?.contexts()[0]?.pages()[0]

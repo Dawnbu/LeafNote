@@ -15,7 +15,7 @@ Open project documentation, folders of notes, and individual Markdown files in o
 ## Get started
 
 1. Download `LeafNote_<version>_x64-setup.exe` from **Assets** on the [latest release](https://github.com/Dawnbu/LeafNote/releases/latest).
-2. Run the installer and open LeafNote. If the interface opens in Chinese, choose **设置 → 语言 → English**.
+2. Run the installer and open LeafNote. Choose **设置 → 语言 → English** to switch from Simplified Chinese. In v0.1.3 and later, you can also select **English** from the language menu at the top right. LeafNote remembers your choice.
 3. Choose **Open folder** to browse a workspace or **Open file** to read a `.md` or `.markdown` file. You can also drag files and folders into the window.
 
 ### Supported platforms

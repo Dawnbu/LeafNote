@@ -1,3 +1,5 @@
+import { useTranslation } from './i18n/useTranslation'
+import { translateError } from './i18n'
 import { useEffect, useRef, useState } from 'react'
 import { FileText, Search, Square } from 'lucide-react'
 import { native, type Hit } from './desktop'
@@ -6,10 +8,11 @@ import { state } from './state'
 import { Modal } from './ui'
 
 export interface Command { id: string; title: string; key?: string; run: () => void; disabled?: boolean }
-export function SearchPanel({ mode, commands, close, choose, tr }: {
+export function SearchPanel({ mode, commands, close, choose }: {
   mode: 'files' | 'full' | 'commands'; commands: Command[]; close: () => void;
-  choose: (hit: Hit) => void; tr: (zh: string, en: string) => string
+  choose: (hit: Hit) => void
 }) {
+  const tr = useTranslation()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [active, setActive] = useState(0)
@@ -56,22 +59,22 @@ export function SearchPanel({ mode, commands, close, choose, tr }: {
     if (mode === 'commands' && matches[index]) { close(); matches[index].run() }
     else if (hits[index]) { close(); choose(hits[index]) }
   }
-  return <Modal open close={close} title={mode === 'files' ? tr('快速打开', 'Quick open') : mode === 'full' ?
-    tr('工作空间搜索', 'Search workspaces') : tr('命令面板', 'Command palette')} className="search-modal">
+  return <Modal open close={close} title={mode === 'files' ? tr('search.quick') : mode === 'full' ?
+    tr('search.workspace') : tr('search.commands')} className="search-modal">
     <div className="search-box"><Search size={17}/>
-      <input data-autofocus value={query} placeholder={mode === 'files' ? tr('输入文件名或路径', 'Type a file name or path') :
-        mode === 'commands' ? tr('输入命令', 'Type a command') : tr('搜索正文', 'Search document text')}
+      <input data-autofocus value={query} placeholder={mode === 'files' ? tr('search.pathHint') :
+        mode === 'commands' ? tr('search.commandHint') : tr('search.textHint')}
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault(); setActive((value) => Math.max(0, Math.min(count - 1, value + (event.key === 'ArrowDown' ? 1 : -1))))
           } else if (event.key === 'Enter') { event.preventDefault(); pick(active) }
         }}/>
-      {busy && <button className="icon-button" aria-label={tr('取消搜索', 'Cancel search')} onClick={() => {
+      {busy && <button className="icon-button" aria-label={tr('search.cancel')} onClick={() => {
         void native.cancel(task.current); setBusy(false)
       }}><Square size={14}/></button>}
     </div>
-    <div className="search-results" ref={list} role="listbox" aria-label={tr('搜索结果', 'Search results')}>
+    <div className="search-results" ref={list} role="listbox" aria-label={tr('search.results')}>
       {mode === 'commands' ? matches.map((command, index) =>
         <button role="option" aria-selected={active === index} key={command.id} onClick={() => pick(index)}>
           <span>{command.title}</span>{command.key && <kbd>{command.key}</kbd>}
@@ -79,8 +82,8 @@ export function SearchPanel({ mode, commands, close, choose, tr }: {
         <button role="option" aria-selected={active === index} key={hit.path + ':' + (hit.line ?? 0)} onClick={() => pick(index)}>
           <FileText size={15}/><span><b>{hit.title}{hit.line ? ' · ' + hit.line : ''}</b><small>{hit.preview}</small></span>
         </button>)}
-      {mode !== 'commands' && <div className="search-status" role="status">{fault || (busy ?
-        tr('搜索中…', 'Searching…') : query ? tr('结果 ', 'Results ') + hits.length : '')}</div>}
+      {mode !== 'commands' && <div className="search-status" role="status">{translateError(tr, fault) || (busy ?
+        tr('search.busy') : query ? tr('search.count', { count: hits.length }) : '')}</div>}
     </div>
   </Modal>
 }

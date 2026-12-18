@@ -1,3 +1,5 @@
+import { useTranslation } from './i18n/useTranslation'
+import { locales, translateError } from './i18n'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react'
 import { ArrowLeft, ArrowRight, FilePlus2, FileText, FolderOpen, Leaf, Menu as MenuIcon, PanelLeft, PanelRight, Pin, X } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
@@ -9,7 +11,7 @@ import { readingPosition } from './navigation'
 import { Sidebar } from './sidebar'
 import { useTabReorder } from './tab-reorder'
 import { SearchPanel, type Command } from './search'
-import { SettingsPanel } from './settings'
+import { LanguageMenu, SettingsPanel } from './settings'
 import { useUpdater } from './updater'
 import { Menu, Modal, type MenuItem } from './ui'
 import { accept, activate, close, dirty, discardDraft, flush, initialize, loadDocument, loadError, openDocument, reload,
@@ -22,14 +24,6 @@ import katexStyle from 'katex/dist/katex.min.css?inline'
 
 interface Question {
   title: string; detail?: string; value?: string; choices: [string, string][]; answer: (value: string | null) => void
-}
-const errorLabels: Record<string, [string, string]> = {
-  'not-authorized': ['需要授权访问该文件或它所在的文件夹。', 'Authorize the file or its folder first.'],
-  'disk-conflict': ['磁盘上的文档已更改，请处理保存冲突。', 'The document changed on disk. Resolve the save conflict first.'],
-  'desktop-required': ['请在 LeafNote 桌面应用打开本地文件。', 'Use the LeafNote desktop app to open local files.'],
-  'workspace-root': ['请先关闭受影响的工作空间。', 'Close the affected workspace first.'],
-  'already-exists': ['目标已存在。', 'The destination already exists.'],
-  'pdf-platform': ['此平台可通过打印对话框保存 PDF。', 'Use the print dialog to save PDF on this platform.'],
 }
 
 export default function App() {
@@ -49,7 +43,7 @@ export default function App() {
   const rightOpen = useApp((s) => s.rightOpen)
   const left = useApp((s) => s.left)
   const right = useApp((s) => s.right)
-  const tr = useCallback((zh: string, en: string) => settings.language === 'zh' ? zh : en, [settings.language])
+  const tr = useTranslation()
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark)
   const [immersive, setImmersive] = useState(false)
@@ -73,12 +67,10 @@ export default function App() {
     incoming: async () => {}, folder: () => {} })
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const report = useCallback((reason: unknown) => {
-    const key = String(reason).replace(/^Error: /, '')
-    const label = errorLabels[key]
-    setToast(label ? tr(...label) : key)
+    setToast(String(reason))
     clearTimeout(toastTimer.current)
     toastTimer.current = setTimeout(() => setToast(''), 5000)
-  }, [tr])
+  }, [])
   const ask = (input: Omit<Question, 'answer'>) => new Promise<string | null>((resolve) => {
     questionRef.current?.answer(null)
     const next = { ...input, answer: resolve }
@@ -102,7 +94,7 @@ export default function App() {
     try { return await openDocument(path) }
     catch (error) {
       if (String(error) !== 'choose-encoding') throw error
-      const encoding = await ask({ title: tr('选择文档编码', 'Choose document encoding'), detail: basename(path),
+      const encoding = await ask({ title: tr('file.encoding'), detail: basename(path),
         choices: [['UTF-8', 'UTF-8'], ['UTF-16LE', 'UTF-16 LE'], ['UTF-16BE', 'UTF-16 BE'], ['GB18030', 'GB18030']] })
       return encoding ? openDocument(path, encoding) : null
     }
@@ -122,8 +114,8 @@ export default function App() {
       await waitForSave(path)
       const doc = state().docs[path]
       if (!dirty(doc)) continue
-      const choice = await ask({ title: tr('保存更改？', 'Save changes?'), detail: doc.title,
-        choices: [['save', tr('保存', 'Save')], ['discard', tr('放弃', 'Discard')]] })
+      const choice = await ask({ title: tr('save.confirm'), detail: doc.title,
+        choices: [['save', tr('common.save')], ['discard', tr('common.discard')]] })
       if (!choice) return false
       if (choice === 'save') {
         try { await save(path) } catch (error) { report(error); return false }
@@ -180,7 +172,7 @@ export default function App() {
   }, [])
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : settings.theme === 'paper' ? 'paper' : 'light'
-    document.documentElement.lang = settings.language === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.lang = locales[settings.language].tag
   }, [dark, settings.theme, settings.language])
   useEffect(() => {
     const sheet = new CSSStyleSheet()
@@ -296,10 +288,10 @@ export default function App() {
       const path = file ? wiki ? await resolveWiki(file, source) : await native.resolve(source, file) : source
       await navigate({ path, anchor })
     } catch (reason) {
-      if (reason === 'ambiguous-wiki') { setModal('files'); report(tr('找到多个同名文件，请在快速打开中选择。', 'Multiple files match. Choose one in Quick open.')); return }
+      if (reason === 'ambiguous-wiki') { setModal('files'); report('ambiguous-wiki'); return }
       if (String(reason) === 'not-authorized') {
-        const choice = await ask({ title: tr('授权文档访问', 'Authorize document access'), detail: file,
-          choices: [['file', tr('选择文件', 'Choose file')], ['folder', tr('选择所在文件夹', 'Choose containing folder')]] })
+        const choice = await ask({ title: tr('file.authorize'), detail: file,
+          choices: [['file', tr('file.choose')], ['folder', tr('file.chooseFolder')]] })
         if (!choice) return
         const items = await native.pick(choice === 'folder')
         await add(items)
@@ -323,13 +315,13 @@ export default function App() {
       const doc = state().docs[path]
       if (!doc || state().active !== path) return
       if (dirty(doc)) {
-        const choice = await ask({ title: tr('保存更改？', 'Save changes?'), detail: doc.title,
-          choices: [['save', tr('保存', 'Save')], ['discard', tr('放弃修改', 'Discard changes')]] })
+        const choice = await ask({ title: tr('save.confirm'), detail: doc.title,
+          choices: [['save', tr('common.save')], ['discard', tr('save.discard')]] })
         if (!choice) return
         if (choice === 'save') {
           await save(path)
           if (dirty(state().docs[path])) {
-            report(state().docs[path]?.missing ? tr('找不到原文件，草稿仍可另存。', 'The original file is unavailable. You can export the draft.') : 'disk-conflict')
+            report(state().docs[path]?.missing ? 'missing-file' : 'disk-conflict')
             return
           }
         } else await discardDraft(path)
@@ -344,7 +336,7 @@ export default function App() {
   async function fileAction(action: string, item: Opened) {
     const { path, title, directory } = item
     if (action === 'trash') {
-      if (!await ask({ title: tr('移到回收站？', 'Move to Trash?'), detail: title, choices: [['trash', tr('移到回收站', 'Move to Trash')]] })) return
+      if (!await ask({ title: tr('file.confirmTrash'), detail: title, choices: [['trash', tr('file.trash')]] })) return
       const affected = state().tabs.filter((row) => inside(row.path, path)).map((row) => row.path)
       if (affected.some((p) => dirty(state().docs[p])) && !await closeTabs(affected, true)) return
       await native.mutate('trash', path)
@@ -353,15 +345,15 @@ export default function App() {
         expanded: s.expanded.filter((entry) => !inside(entry, path)) }))
     } else {
       const creating = action.startsWith('new')
-      const typed = await ask({ title: action === 'move' ? tr('移到目录', 'Move to folder') : action === 'rename' ?
-        tr('重命名', 'Rename') : action === 'new-file' ? tr('新建 Markdown', 'New Markdown') : tr('新建文件夹', 'New folder'),
-        value: action === 'move' ? parent(path) : action === 'rename' ? title : action === 'new-file' ? tr('未命名.md', 'Untitled.md') : '',
-        choices: [['submit', tr('确定', 'Confirm')]] })
+      const typed = await ask({ title: action === 'move' ? tr('file.move') : action === 'rename' ?
+        tr('file.rename') : action === 'new-file' ? tr('file.newMarkdown') : tr('file.newFolder'),
+        value: action === 'move' ? parent(path) : action === 'rename' ? title : action === 'new-file' ? tr('file.untitled') : '',
+        choices: [['submit', tr('common.confirm')]] })
       if (!typed?.trim()) return
       let name = typed.trim()
-      if (action !== 'move' && (/[\\/]/.test(name) || name === '..' || name === '.')) throw new Error(tr('请输入有效名称。', 'Enter a valid name.'))
+      if (action !== 'move' && (/[\\/]/.test(name) || name === '..' || name === '.')) throw new Error('invalid-name')
       if (action === 'new-file' && !/\.(md|markdown)$/i.test(name)) name += '.md'
-      if (action === 'rename' && !directory && !/\.(md|markdown)$/i.test(name)) throw new Error(tr('请保留 Markdown 扩展名。', 'Keep a Markdown file extension.'))
+      if (action === 'rename' && !directory && !/\.(md|markdown)$/i.test(name)) throw new Error('invalid-extension')
       if (creating) {
         const created = await native.mutate(action, join(directory ? path : parent(path), name))
         if (created && action === 'new-file') await open(created)
@@ -377,24 +369,24 @@ export default function App() {
   }
   const entries = (item: Opened, root = false): MenuItem[] => [
     ...(item.directory ? [
-      { text: tr('新建 Markdown', 'New Markdown'), run: () => safely(fileAction('new-file', item)) },
-      { text: tr('新建文件夹', 'New folder'), run: () => safely(fileAction('new-directory', item)) },
+      { text: tr('file.newMarkdown'), run: () => safely(fileAction('new-file', item)) },
+      { text: tr('file.newFolder'), run: () => safely(fileAction('new-directory', item)) },
     ] : []),
-    { text: state().favorites.some((row) => row.path === item.path) ? tr('取消收藏', 'Remove favorite') : tr('收藏', 'Favorite'),
+    { text: state().favorites.some((row) => row.path === item.path) ? tr('favorite.remove') : tr('favorite.add'),
       run: () => update((s) => ({ favorites: s.favorites.some((r) => r.path === item.path) ?
         s.favorites.filter((r) => r.path !== item.path) : [...s.favorites, item] })) },
-    { text: tr('在文件管理器中显示', 'Reveal in file manager'), run: () => safely(native.reveal(item.path)) },
-    { text: tr('复制路径', 'Copy path'), run: () => safely(navigator.clipboard.writeText(item.path)) },
-    { text: tr('复制相对路径', 'Copy relative path'), run: () => {
+    { text: tr('file.reveal'), run: () => safely(native.reveal(item.path)) },
+    { text: tr('file.copyPath'), run: () => safely(navigator.clipboard.writeText(item.path)) },
+    { text: tr('file.copyRelative'), run: () => {
       const root = state().roots.filter((root) => inside(item.path, root.path)).sort((a, b) => b.path.length - a.path.length)[0]
       safely(navigator.clipboard.writeText(root ? item.path.slice(root.path.length).replace(/^[/\\]/, '') || '.' : item.title))
     } },
-    ...(root ? [{ text: tr('关闭工作空间', 'Close workspace'), run: () => update((s) => ({
+    ...(root ? [{ text: tr('workspace.close'), run: () => update((s) => ({
       roots: s.roots.filter((r) => r.path !== item.path), expanded: s.expanded.filter((p) => !inside(p, item.path)),
     })) }] : [
-      { text: tr('重命名…', 'Rename…'), run: () => safely(fileAction('rename', item)) },
-      { text: tr('移动…', 'Move…'), run: () => safely(fileAction('move', item)) },
-      { text: tr('移到回收站…', 'Move to Trash…'), run: () => safely(fileAction('trash', item)), danger: true },
+      { text: tr('file.renamePrompt'), run: () => safely(fileAction('rename', item)) },
+      { text: tr('file.movePrompt'), run: () => safely(fileAction('move', item)) },
+      { text: tr('file.trashPrompt'), run: () => safely(fileAction('trash', item)), danger: true },
     ]),
   ]
 
@@ -408,8 +400,8 @@ export default function App() {
     let landscape = false
     let margin = 14
     if (format === 'pdf') {
-      const page = await ask({ title: tr('PDF 页面设置', 'PDF page setup'), detail: tr('A4 · 输入页边距（毫米，5–40）', 'A4 · Margin in mm (5–40)'),
-        value: '14', choices: [['portrait', tr('纵向', 'Portrait')], ['landscape', tr('横向', 'Landscape')]] })
+      const page = await ask({ title: tr('export.pdfSetup'), detail: tr('export.margin'),
+        value: '14', choices: [['portrait', tr('export.portrait')], ['landscape', tr('export.landscape')]] })
       if (!page) return
       const [direction, raw] = page.split('\t')
       landscape = direction === 'landscape'
@@ -446,7 +438,7 @@ export default function App() {
           replacements.has(url) ? 'url(' + replacements.get(url) + ')' : 'url(data:,)')
         const metaTitle = document.createElement('title')
         metaTitle.textContent = title
-        await native.exportText('html', title + '.html', '<!doctype html><html lang="' + settings.language + '"><meta charset="utf-8">' +
+        await native.exportText('html', title + '.html', '<!doctype html><html lang="' + locales[settings.language].tag + '"><meta charset="utf-8">' +
           '<meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src data: https: http:; font-src data:">' +
           metaTitle.outerHTML + '<style>' + typography + style + '</style><body class="html-export">' + surface.outerHTML + '</body></html>')
       }
@@ -470,35 +462,35 @@ export default function App() {
   }
 
   const commands: Command[] = [
-    { id: 'open', title: tr('打开文件', 'Open file'), key: 'Ctrl+O', run: () => safely(pick(false)) },
-    { id: 'folder', title: tr('打开文件夹', 'Open folder'), key: 'Ctrl+Shift+O', run: () => safely(pick(true)) },
-    { id: 'files', title: tr('快速打开', 'Quick open'), key: 'Ctrl+P', run: () => setModal('files') },
-    { id: 'commands', title: tr('命令面板', 'Command palette'), key: 'Ctrl+Shift+P', run: () => setModal('commands') },
-    { id: 'full', title: tr('工作空间搜索', 'Search workspaces'), key: 'Ctrl+Shift+F', run: () => setModal('full') },
-    { id: 'find', title: tr('在文档中查找', 'Find in document'), key: 'Ctrl+F', disabled: !doc || mode === 'source' || mode === 'live', run: () => setFind(true) },
-    { id: 'close', title: tr('关闭标签', 'Close tab'), key: 'Ctrl+W', disabled: !active, run: () => active && safely(closeTabs([active])) },
-    { id: 'reopen', title: tr('恢复关闭的标签', 'Reopen closed tab'), key: 'Ctrl+Shift+T', run: () => {
+    { id: 'open', title: tr('file.open'), key: 'Ctrl+O', run: () => safely(pick(false)) },
+    { id: 'folder', title: tr('folder.open'), key: 'Ctrl+Shift+O', run: () => safely(pick(true)) },
+    { id: 'files', title: tr('search.quick'), key: 'Ctrl+P', run: () => setModal('files') },
+    { id: 'commands', title: tr('search.commands'), key: 'Ctrl+Shift+P', run: () => setModal('commands') },
+    { id: 'full', title: tr('search.workspace'), key: 'Ctrl+Shift+F', run: () => setModal('full') },
+    { id: 'find', title: tr('search.find'), key: 'Ctrl+F', disabled: !doc || mode === 'source' || mode === 'live', run: () => setFind(true) },
+    { id: 'close', title: tr('tabs.close'), key: 'Ctrl+W', disabled: !active, run: () => active && safely(closeTabs([active])) },
+    { id: 'reopen', title: tr('tabs.reopen'), key: 'Ctrl+Shift+T', run: () => {
       const [last, ...rest] = state().closed
       if (last) safely(openDocument(last.path, last.encoding, last.pinned).then(() => update({ closed: rest })))
     } },
-    { id: 'next', title: tr('下一标签', 'Next tab'), key: 'Ctrl+Tab', disabled: tabs.length < 2, run: () =>
+    { id: 'next', title: tr('tabs.next'), key: 'Ctrl+Tab', disabled: tabs.length < 2, run: () =>
       selectTab(tabs[(tabs.findIndex((t) => t.path === active) + 1) % tabs.length].path) },
-    { id: 'previous', title: tr('上一标签', 'Previous tab'), key: 'Ctrl+Shift+Tab', disabled: tabs.length < 2, run: () =>
+    { id: 'previous', title: tr('tabs.previous'), key: 'Ctrl+Shift+Tab', disabled: tabs.length < 2, run: () =>
       selectTab(tabs[(tabs.findIndex((t) => t.path === active) + tabs.length - 1) % tabs.length].path) },
-    { id: 'left', title: tr('切换工作空间栏', 'Toggle workspace sidebar'), key: 'Ctrl+B', run: () => update({ leftOpen: !leftOpen }) },
-    { id: 'right', title: tr('切换文档大纲', 'Toggle outline'), key: 'Ctrl+Shift+B', run: () => update({ rightOpen: !rightOpen }) },
-    { id: 'immersion', title: tr('切换沉浸模式', 'Toggle focus mode'), key: 'Ctrl+Shift+L', run: () => setImmersive((v) => !v) },
-    { id: 'edit', title: tr('切换编辑', 'Toggle editing'), disabled: !doc, run: toggleEdit },
-    { id: 'read', title: tr('阅读模式', 'Reading mode'), key: 'Ctrl+1', disabled: !doc || mode === 'read', run: () => safely(setMode('read')) },
-    { id: 'source', title: tr('源码模式', 'Source mode'), key: 'Ctrl+2', disabled: !doc || mode === 'read', run: () => safely(setMode('source')) },
-    { id: 'split', title: tr('分屏模式', 'Split mode'), key: 'Ctrl+3', disabled: !doc || mode === 'read', run: () => safely(setMode('split')) },
-    { id: 'save', title: tr('保存', 'Save'), key: 'Ctrl+S', disabled: !doc, run: () => doc && safely(save(doc.path)) },
-    { id: 'print', title: tr('打印预览…', 'Print preview…'), key: 'Ctrl+Shift+I', disabled: !doc, run: () => safely(output('print')) },
-    { id: 'pdf', title: tr('导出 PDF…', 'Export PDF…'), disabled: !doc, run: () => safely(output('pdf')) },
-    { id: 'fullscreen', title: tr('全屏', 'Fullscreen'), key: 'F11', run: () => {
+    { id: 'left', title: tr('sidebar.toggle'), key: 'Ctrl+B', run: () => update({ leftOpen: !leftOpen }) },
+    { id: 'right', title: tr('outline.toggle'), key: 'Ctrl+Shift+B', run: () => update({ rightOpen: !rightOpen }) },
+    { id: 'immersion', title: tr('focus.toggle'), key: 'Ctrl+Shift+L', run: () => setImmersive((v) => !v) },
+    { id: 'edit', title: tr('editor.toggle'), disabled: !doc, run: toggleEdit },
+    { id: 'read', title: tr('mode.read'), key: 'Ctrl+1', disabled: !doc || mode === 'read', run: () => safely(setMode('read')) },
+    { id: 'source', title: tr('mode.source'), key: 'Ctrl+2', disabled: !doc || mode === 'read', run: () => safely(setMode('source')) },
+    { id: 'split', title: tr('mode.split'), key: 'Ctrl+3', disabled: !doc || mode === 'read', run: () => safely(setMode('split')) },
+    { id: 'save', title: tr('common.save'), key: 'Ctrl+S', disabled: !doc, run: () => doc && safely(save(doc.path)) },
+    { id: 'print', title: tr('export.print'), key: 'Ctrl+Shift+I', disabled: !doc, run: () => safely(output('print')) },
+    { id: 'pdf', title: tr('export.pdf'), disabled: !doc, run: () => safely(output('pdf')) },
+    { id: 'fullscreen', title: tr('app.fullscreen'), key: 'F11', run: () => {
       if (desktop) safely(getCurrentWindow().isFullscreen().then((v) => getCurrentWindow().setFullscreen(!v)))
     } },
-    { id: 'settings', title: tr('设置', 'Settings'), key: 'Ctrl+,', run: () => setModal('settings') },
+    { id: 'settings', title: tr('settings.title'), key: 'Ctrl+,', run: () => setModal('settings') },
   ]
   for (const command of commands) if (command.key && isMac) command.key = command.key.replace('Ctrl', 'Cmd')
   const commandRef = useRef(commands)
@@ -529,7 +521,7 @@ export default function App() {
     element.addEventListener('lostpointercapture', end)
   }
   const divider = (side: 'left' | 'right') => <div className={'divider ' + side} tabIndex={0} role="separator"
-    aria-label={side === 'left' ? tr('调整工作空间栏', 'Resize workspace sidebar') : tr('调整大纲栏', 'Resize outline')}
+    aria-label={side === 'left' ? tr('sidebar.resize') : tr('outline.resize')}
     aria-orientation="vertical" aria-valuenow={side === 'left' ? left : right}
     onPointerDown={(event) => resize(event, side)} onKeyDown={(event) => {
       if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
@@ -548,22 +540,23 @@ export default function App() {
   return <div className={'app-shell' + (immersive ? ' immersive' : '')} style={viewStyle}>
     <header className="app-bar" inert={installingUpdate}>
       <Leaf size={17}/><span className="app-name">LeafNote</span>
-      <Menu label={tr('应用菜单', 'App menu')} items={commands.map((command) => ({ text: command.title, run: command.run, disabled: command.disabled }))}><MenuIcon size={16}/></Menu>
+      <Menu label={tr('app.menu')} items={commands.map((command) => ({ text: command.title, run: command.run, disabled: command.disabled }))}><MenuIcon size={16}/></Menu>
       <span className="bar-gap"/>
-      <button className="icon-button" title={tr('切换工作空间栏', 'Toggle workspace sidebar')} onClick={() => update({ leftOpen: !leftOpen })}><PanelLeft size={16}/></button>
-      <button className="icon-button" aria-label={tr('后退', 'Back')} onClick={() => go(-1)}><ArrowLeft size={15}/></button>
-      <button className="icon-button" aria-label={tr('前进', 'Forward')} onClick={() => go(1)}><ArrowRight size={15}/></button>
+      <button className="icon-button" title={tr('sidebar.toggle')} onClick={() => update({ leftOpen: !leftOpen })}><PanelLeft size={16}/></button>
+      <button className="icon-button" aria-label={tr('nav.back')} onClick={() => go(-1)}><ArrowLeft size={15}/></button>
+      <button className="icon-button" aria-label={tr('nav.forward')} onClick={() => go(1)}><ArrowRight size={15}/></button>
       <span className="spacer"/>
-      {immersive && <button className="tool-button" onClick={() => setImmersive(false)}>{tr('退出沉浸模式', 'Exit focus mode')}</button>}
-      <button className="icon-button" title={tr('切换大纲栏', 'Toggle outline')} onClick={() => update({ rightOpen: !rightOpen })}><PanelRight size={16}/></button>
+      {immersive && <button className="tool-button" onClick={() => setImmersive(false)}>{tr('focus.exit')}</button>}
+      <LanguageMenu/>
+      <button className="icon-button" title={tr('outline.togglePanel')} onClick={() => update({ rightOpen: !rightOpen })}><PanelRight size={16}/></button>
     </header>
     <div className="workbench" inert={installingUpdate}>
       {leftOpen && !immersive && <><Sidebar changed={changed} pick={(directory) => safely(pick(directory))}
         closeAll={() => safely(closeTabs(tabs.map((tab) => tab.path)))}
         settings={() => setModal('settings')} search={() => setModal('files')}
-        open={(path) => { setTarget(null); safely(open(path)) }} items={entries} tr={tr}/>{divider('left')}</>}
+        open={(path) => { setTarget(null); safely(open(path)) }} items={entries}/>{divider('left')}</>}
       <main className="document-area">
-        {!!tabs.length && !immersive && <div className="tabbar" ref={reorder.bar} role="tablist" aria-label={tr('文档标签', 'Document tabs')}>
+        {!!tabs.length && !immersive && <div className="tabbar" ref={reorder.bar} role="tablist" aria-label={tr('tabs.label')}>
           {tabs.map((item, index) => <ContextMenu.Root key={item.path}>
             <ContextMenu.Trigger asChild>
               <div className={'tab' + (item.path === active ? ' active' : '')}
@@ -572,92 +565,91 @@ export default function App() {
                   reorder.drop?.gap === tabs.length && index === tabs.length - 1 ? 'after' : undefined}>
                 <button className="tab-label" role="tab" aria-selected={item.path === active} title={item.path}
                   {...reorder.label(item.path)}><FileText size={15}/><span>{item.title}</span>
-                  {dirty(docs[item.path]) && <i className="dirty-dot" aria-label={tr('未保存', 'Unsaved')}/>}
+                  {dirty(docs[item.path]) && <i className="dirty-dot" aria-label={tr('tabs.unsaved')}/>}
                   {item.pinned && <Pin size={12}/>}</button>
-                <button className="icon-button tab-close" aria-label={tr('关闭 ', 'Close ') + item.title}
+                <button className="icon-button tab-close" aria-label={tr('tabs.closeNamed', { title: item.title })}
                   onClick={() => safely(closeTabs([item.path]))}><X size={14}/></button>
               </div>
             </ContextMenu.Trigger>
             <ContextMenu.Portal><ContextMenu.Content className="menu">
               <ContextMenu.Item onSelect={() => update((s) => ({ tabs: s.tabs.map((t) => t.path === item.path ? { ...t, pinned: !t.pinned } : t) }))}>
-                {item.pinned ? tr('取消固定', 'Unpin tab') : tr('固定标签', 'Pin tab')}
+                {item.pinned ? tr('tabs.unpin') : tr('tabs.pin')}
               </ContextMenu.Item>
-              <ContextMenu.Item onSelect={() => safely(closeTabs([item.path]))}>{tr('关闭', 'Close')}</ContextMenu.Item>
+              <ContextMenu.Item onSelect={() => safely(closeTabs([item.path]))}>{tr('common.close')}</ContextMenu.Item>
               <ContextMenu.Item onSelect={() => safely(closeTabs(tabs.filter((tab) => tab.path !== item.path && !tab.pinned).map((tab) => tab.path)))}>
-                {tr('关闭其他标签', 'Close other tabs')}</ContextMenu.Item>
-              <ContextMenu.Item onSelect={() => commands.find((c) => c.id === 'reopen')!.run()}>{tr('恢复关闭的标签', 'Reopen closed tab')}</ContextMenu.Item>
+                {tr('tabs.closeOthers')}</ContextMenu.Item>
+              <ContextMenu.Item onSelect={() => commands.find((c) => c.id === 'reopen')!.run()}>{tr('tabs.reopen')}</ContextMenu.Item>
             </ContextMenu.Content></ContextMenu.Portal>
           </ContextMenu.Root>)}
-          <button className="icon-button new-tab" title={tr('打开文件', 'Open file')} onClick={() => safely(pick(false))}><FilePlus2 size={16}/></button>
+          <button className="icon-button new-tab" title={tr('file.open')} onClick={() => safely(pick(false))}><FilePlus2 size={16}/></button>
         </div>}
         {!doc ? <div className="empty">
           <div className="empty-mark"><Leaf size={32}/></div>
           <h1>{active ? tab?.title ?? basename(active) : 'LeafNote'}</h1>
-          <p>{active ? fileError || tr('正在打开文档…', 'Opening document…') : tr('在这里阅读你的 Markdown 文件', 'Read your Markdown files here')}</p>
+          <p>{active ? translateError(tr, fileError) || tr('file.opening') : tr('home.read')}</p>
           <div className="empty-actions">
             {active && (fileError || loadError(active)) ?
-              <button className="secondary" onClick={() => safely(open(active))}>{tr('重新打开', 'Reopen')}</button> :
-              <><button className="secondary" onClick={() => safely(pick(false))}><FilePlus2 size={16}/>{tr('打开文件', 'Open file')}</button>
-                <button className="secondary" onClick={() => safely(pick(true))}><FolderOpen size={16}/>{tr('打开文件夹', 'Open folder')}</button></>}
+              <button className="secondary" onClick={() => safely(open(active))}>{tr('file.reopen')}</button> :
+              <><button className="secondary" onClick={() => safely(pick(false))}><FilePlus2 size={16}/>{tr('file.open')}</button>
+                <button className="secondary" onClick={() => safely(pick(true))}><FolderOpen size={16}/>{tr('folder.open')}</button></>}
           </div>
-          {!active && <button className="drop-hint" onClick={() => safely(pick(false))}>{tr('也可以将文件或文件夹拖到窗口', 'You can also drop a file or folder here')}</button>}
+          {!active && <button className="drop-hint" onClick={() => safely(pick(false))}>{tr('home.drop')}</button>}
         </div> : <>
           {(doc.conflict || doc.missing) && <div className="conflict-banner" role="alert">
-            <span>{doc.missing ? tr('磁盘文件不可用，当前内容仍保留。', 'The disk file is unavailable. Current content is preserved.') :
-              tr('磁盘内容已更新，当前修改尚未保存。', 'The disk file changed while you were editing.')}</span>
+            <span>{doc.missing ? tr('save.unavailable') :
+              tr('save.externalChange')}</span>
             {!doc.missing && <>
               <button onClick={() => safely(native.read(doc.path, doc.encoding).then((disk) =>
-                ask({ title: tr('比较当前与磁盘版本', 'Compare draft and disk'), detail:
-                  tr('当前内容\n', 'Current draft\n') + doc.draft.slice(0, 9000) + tr('\n\n磁盘内容\n', '\n\nOn disk\n') + disk.text.slice(0, 9000), choices: [] })))}>
-                {tr('比较', 'Compare')}</button>
-              <button onClick={() => safely(ask({ title: tr('放弃当前修改并重新载入？', 'Discard edits and reload?'),
-                choices: [['reload', tr('重新载入', 'Reload')]] }).then(async (value) => { if (value) await reload(doc.path) }))}>{tr('重新载入', 'Reload')}</button>
-              <button onClick={() => safely(ask({ title: tr('覆盖磁盘内容？', 'Overwrite the disk version?'),
-                choices: [['overwrite', tr('覆盖', 'Overwrite')]] }).then(async (value) => { if (value) await save(doc.path, true) }))}>{tr('覆盖', 'Overwrite')}</button>
+                ask({ title: tr('save.compareTitle'), detail:
+                  tr('save.comparison', { draft: doc.draft.slice(0, 9000), disk: disk.text.slice(0, 9000) }), choices: [] })))}>
+                {tr('save.compare')}</button>
+              <button onClick={() => safely(ask({ title: tr('save.confirmReload'),
+                choices: [['reload', tr('save.reload')]] }).then(async (value) => { if (value) await reload(doc.path) }))}>{tr('save.reload')}</button>
+              <button onClick={() => safely(ask({ title: tr('save.confirmOverwrite'),
+                choices: [['overwrite', tr('save.overwrite')]] }).then(async (value) => { if (value) await save(doc.path, true) }))}>{tr('save.overwrite')}</button>
             </>}
-            <button onClick={() => safely(output('markdown'))}>{tr('另存', 'Save as')}</button>
+            <button onClick={() => safely(output('markdown'))}>{tr('save.as')}</button>
           </div>}
           {failure && mode !== 'source' && <div className="conflict-banner" role="alert" title={failure}>
-            {tr('排版失败，仍可使用源码。', 'Formatting failed. The source is still available.')}
-            {mode === 'read' ? <button onClick={toggleEdit}>{tr('进入编辑', 'Enter editing')}</button> :
-              <button onClick={() => safely(setMode('source'))}>{tr('切换到源码', 'Switch to source')}</button>}
+            {tr('reader.formatError')}
+            {mode === 'read' ? <button onClick={toggleEdit}>{tr('editor.enter')}</button> :
+              <button onClick={() => safely(setMode('source'))}>{tr('editor.toSource')}</button>}
           </div>}
           <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target} scroller={scroller}
             renderedSource={rendered?.path === doc.path ? rendered.source : undefined}
             find={find} setFind={setFind} resolveWiki={resolveWiki} onLink={(href, source) => safely(link(href, source))}
             nav={(where) => safely(navigate(where))} onPosition={onPosition}
             saving={() => { if (!questionRef.current) safely(save(doc.path)) }} mode={mode} setMode={(value) => safely(setMode(value))}
-            toggleEdit={toggleEdit} locked={installingUpdate} hideTools={immersive} tr={tr}
+            toggleEdit={toggleEdit} locked={installingUpdate} hideTools={immersive}
             extras={[
-              { text: tr('切换沉浸模式', 'Toggle focus mode'), run: () => setImmersive((value) => !value) },
-              { text: tr('保存', 'Save'), run: () => safely(save(doc.path)), disabled: !dirty(doc) || !!doc.conflict },
-              { text: tr('文档统计', 'Document statistics'), run: () => {
+              { text: tr('focus.toggle'), run: () => setImmersive((value) => !value) },
+              { text: tr('common.save'), run: () => safely(save(doc.path)), disabled: !dirty(doc) || !!doc.conflict },
+              { text: tr('stats.title'), run: () => {
                 const words = display?.words ?? Math.ceil(doc.draft.length / 5)
-                void ask({ title: tr('文档统计', 'Document statistics'), detail:
-                  tr('字词数 ', 'Words ') + words + tr('\n字符数 ', '\nCharacters ') + [...doc.draft].length +
-                  tr('\n行数 ', '\nLines ') + doc.draft.split(/\r\n|\r|\n/).length +
-                  tr('\n预计阅读 ', '\nReading time ') + Math.max(1, Math.ceil(words / 240)) + tr(' 分钟', ' min'), choices: [] })
+                void ask({ title: tr('stats.title'), detail:
+                  tr('stats.summary', { words, characters: [...doc.draft].length, lines: doc.draft.split(/\r\n|\r|\n/).length,
+                    minutes: Math.max(1, Math.ceil(words / 240)) }), choices: [] })
               } },
-              { text: tr('复制 Markdown', 'Copy Markdown'), run: () => safely(navigator.clipboard.writeText(doc.draft)) },
-              { text: tr('复制纯文本', 'Copy plain text'), run: () => {
+              { text: tr('copy.markdown'), run: () => safely(navigator.clipboard.writeText(doc.draft)) },
+              { text: tr('copy.plain'), run: () => {
                 const template = document.createElement('template')
                 if (display) template.innerHTML = display.html
                 safely(navigator.clipboard.writeText(template.content.textContent ?? doc.draft))
               } },
-              { text: tr('复制富文本', 'Copy rich text'), run: () => safely(output('rich')), disabled: printing },
-              { text: tr('导出 Markdown…', 'Export Markdown…'), run: () => safely(output('markdown')), disabled: printing },
-              { text: tr('导出 HTML…', 'Export HTML…'), run: () => safely(output('html')), disabled: printing },
-              { text: tr('导出 PDF…', 'Export PDF…'), run: () => safely(output('pdf')), disabled: printing },
-              { text: tr('打印预览…', 'Print preview…'), run: () => safely(output('print')), disabled: printing },
+              { text: tr('copy.rich'), run: () => safely(output('rich')), disabled: printing },
+              { text: tr('export.markdown'), run: () => safely(output('markdown')), disabled: printing },
+              { text: tr('export.html'), run: () => safely(output('html')), disabled: printing },
+              { text: tr('export.pdf'), run: () => safely(output('pdf')), disabled: printing },
+              { text: tr('export.print'), run: () => safely(output('print')), disabled: printing },
             ]}/>
         </>}
       </main>
       {rightOpen && !immersive && <>{divider('right')}<Outline rendered={display} active={position.heading} progress={doc ? position.progress : 0}
         collapsed={folds} setCollapsed={(id) => setFolds((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id])}
-        jump={(anchor) => active && safely(navigate({ path: active, anchor }))} tr={tr}/></>}
+        jump={(anchor) => active && safely(navigate({ path: active, anchor }))}/></>}
     </div>
-    {modal === 'settings' && <SettingsPanel close={() => setModal(null)} report={report} commands={commands} updater={updater} tr={tr}/>}
-    {modal && modal !== 'settings' && <SearchPanel key={modal} mode={modal} tr={tr} commands={commands} close={() => setModal(null)}
+    {modal === 'settings' && <SettingsPanel close={() => setModal(null)} report={report} commands={commands} updater={updater}/>}
+    {modal && modal !== 'settings' && <SearchPanel key={modal} mode={modal} commands={commands} close={() => setModal(null)}
       choose={(hit) => safely(navigate({ path: hit.path, line: hit.line ?? undefined }))}/>}
     {question && <Modal open close={() => answer(null)} title={question.title} className="question-modal">
       <form onSubmit={(event: FormEvent<HTMLFormElement>) => {
@@ -671,12 +663,12 @@ export default function App() {
         {question.detail && <pre className="question-detail">{question.detail}</pre>}
         {question.value !== undefined && <input name="value" aria-label={question.title} data-autofocus required defaultValue={question.value}/>}
         <footer className="modal-footer">
-          <button type="button" className="secondary" onClick={() => answer(null)}>{question.choices.length ? tr('取消', 'Cancel') : tr('关闭', 'Close')}</button>
+          <button type="button" className="secondary" onClick={() => answer(null)}>{question.choices.length ? tr('common.cancel') : tr('common.close')}</button>
           {question.choices.map(([key, label]) => <button key={key} type="submit" className="secondary" value={key}>{label}</button>)}
         </footer>
       </form>
     </Modal>}
-    {toast && <div className="toast" role="status">{toast}<button className="icon-button" aria-label={tr('关闭提示', 'Dismiss notification')}
+    {toast && <div className="toast" role="status">{translateError(tr, toast)}<button className="icon-button" aria-label={tr('app.dismiss')}
       onClick={() => setToast('')}><X size={14}/></button></div>}
   </div>
 }

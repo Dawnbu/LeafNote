@@ -1,10 +1,12 @@
 import { Dialog, DropdownMenu } from 'radix-ui'
+import { useTranslation } from './i18n/useTranslation'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 export function Modal({ open, close, title, children, className = '' }: {
   open: boolean; close: () => void; title: string; children: ReactNode; className?: string
 }) {
+  const tr = useTranslation()
   return <Dialog.Root open={open} onOpenChange={(value) => !value && close()}>
     <Dialog.Portal>
       <Dialog.Overlay className="overlay"/>
@@ -13,7 +15,7 @@ export function Modal({ open, close, title, children, className = '' }: {
         if (preferred) { event.preventDefault(); preferred.focus() }
       }}>
         <div className="modal-head"><Dialog.Title>{title}</Dialog.Title>
-          <Dialog.Close className="icon-button" aria-label="Close"><X size={17}/></Dialog.Close>
+          <Dialog.Close className="icon-button" aria-label={tr('common.close')}><X size={17}/></Dialog.Close>
         </div>
         {children}
       </Dialog.Content>

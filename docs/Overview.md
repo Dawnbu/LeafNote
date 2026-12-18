@@ -16,6 +16,12 @@ The three-pane layout follows the [original design reference](leafnote-design.pn
 | Rust file service | Normalize paths, check access, verify revisions before saving, run asynchronous searches, and combine file events from `notify` |
 | Export | Reuse the rendered document, resolve local resources, apply print layouts, and generate PDFs with WebView2 on Windows |
 
+## Adding a language
+
+1. Copy [the English catalog](../src/i18n/en.ts) into a new file in `src/i18n/`. Translate the values, keeping keys and placeholders such as `{title}` intact. Missing messages fall back to English. For CodeMirror, see the optional `phrases` map in [the Chinese catalog](../src/i18n/zh.ts).
+2. Import the catalog in [the language registry](../src/i18n/index.ts) and add an entry such as `fr: locale('Français', 'fr', fr)`. The key is saved in the session. The toolbar and settings read the same registry.
+3. Run `pnpm test` and `pnpm test:e2e`. Check the new language in both menus and in the editor's search panel.
+
 ## Local data
 
 LeafNote keeps two independently versioned files in the application data directory.

@@ -15,7 +15,7 @@
 ## 安装
 
 1. 打开 [GitHub Releases](https://github.com/Dawnbu/LeafNote/releases/latest)，在 **Assets** 中下载 `LeafNote_<版本>_x64-setup.exe`。
-2. 运行安装程序并打开 LeafNote。可在 **设置 → 语言** 中切换简体中文和英文。
+2. 运行安装程序并打开 LeafNote。可在 **设置 → 语言** 中切换简体中文和英文。自 v0.1.3 起，也可以从右上角的语言菜单直接切换。重启后会保留选择。
 3. 选择 **打开文件夹** 来浏览项目文档，或选择 **打开文件** 直接阅读 `.md` 或 `.markdown` 文件。也可以把文件或目录拖进窗口。
 
 ### 支持的平台

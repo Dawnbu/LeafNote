@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { defaultLanguage, resolveLanguage, type Language } from './i18n'
 import { basename, inside, native, type DiskDocument, type Opened } from './desktop'
 import { normalizeSidebarOrder, type SidebarSection } from './sidebar-order'
 
@@ -6,14 +7,14 @@ export type EditMode = 'live' | 'source' | 'split'
 export type Mode = 'read' | EditMode
 export type Layout = 'standard' | 'wide' | 'full'
 export interface Settings {
-  language: 'zh' | 'en'; theme: 'system' | 'light' | 'dark' | 'paper'; layout: Layout
+  language: Language; theme: 'system' | 'light' | 'dark' | 'paper'; layout: Layout
   fontSize: number; lineHeight: number; paragraphGap: number; maxWidth: number
   fontFamily: string; codeFont: string; css: string; accent: string; autosave: boolean
   remoteImages: boolean; wrapCode: boolean; lineNumbers: boolean; sort: 'name' | 'modified'
   ignored: string[]; keys: Record<string, string>
 }
 export const defaults: Settings = {
-  language: 'zh', theme: 'system', layout: 'wide', fontSize: 16, lineHeight: 1.8,
+  language: defaultLanguage, theme: 'system', layout: 'wide', fontSize: 16, lineHeight: 1.8,
   paragraphGap: 12, maxWidth: 1120, fontFamily: '', codeFont: '', css: '', accent: '',
   autosave: false, remoteImages: false, wrapCode: false, lineNumbers: false, sort: 'name',
   ignored: ['.git', 'node_modules', 'target', 'dist', 'build'], keys: {},
@@ -25,7 +26,7 @@ export function validateSettings(value: unknown): Settings {
     typeof input === 'number' && Number.isFinite(input) ? Math.min(max, Math.max(min, input)) : fallback
   const string = (input: unknown, limit = 150) => typeof input === 'string' ? input.slice(0, limit) : ''
   return {
-    language: choice(v.language, ['zh', 'en'], 'zh'),
+    language: resolveLanguage(v.language),
     theme: choice(v.theme, ['system', 'light', 'dark', 'paper'], 'system'),
     layout: choice(v.layout, ['standard', 'wide', 'full'], 'wide'),
     fontSize: number(v.fontSize, 12, 28, 16), lineHeight: number(v.lineHeight, 1.3, 2.5, 1.8),

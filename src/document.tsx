@@ -1,3 +1,4 @@
+import { useTranslation } from './i18n/useTranslation'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, Pencil, X } from 'lucide-react'
 import { Reader, findAnchor, type WikiResolver } from './markdown/reader'
@@ -8,15 +9,15 @@ import { Menu, type MenuItem } from './ui'
 
 const Editor = lazy(() => import('./editor'))
 export interface Location { path: string; anchor?: string; line?: number; column?: number; editorTop?: number; top?: number }
-export type Tr = (zh: string, en: string) => string
 
-export function DocumentView({ doc, rendered, renderedSource, dark, target, scroller, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools, tr }: {
+export function DocumentView({ doc, rendered, renderedSource, dark, target, scroller, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools }: {
   scroller: React.RefObject<HTMLDivElement | null>
   doc: Document; rendered: Rendered | null; renderedSource?: string; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
   resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; nav: (where: Location) => void
   onPosition: (heading: string, progress: number) => void; saving: () => void; extras: MenuItem[]
-  mode: Mode; setMode: (mode: Mode) => void; toggleEdit: () => void; locked: boolean; hideTools: boolean; tr: Tr
+  mode: Mode; setMode: (mode: Mode) => void; toggleEdit: () => void; locked: boolean; hideTools: boolean
 }) {
+  const tr = useTranslation()
   const settings = useApp((s) => s.settings)
   const root = useRef<HTMLElement>(null)
   const restored = useRef('')
@@ -127,15 +128,15 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
   const workspace = state().roots.filter((row) => doc.path.startsWith(row.path + (row.path.includes('\\') ? '\\' : '/')))
     .sort((a, b) => b.path.length - a.path.length)[0]
   const segments = workspace ? [workspace.title, ...doc.path.slice(workspace.path.length).split(/[/\\]/).filter(Boolean)] :
-    [tr('外部文件', 'External files'), doc.title]
-  const modes = [{ value: 'live', icon: BookOpen, label: tr('实时预览', 'Live preview') },
-    { value: 'source', icon: Code2, label: tr('源码', 'Source') }, { value: 'split', icon: Columns2, label: tr('分屏', 'Split') }] as const
-  const editLabel = mode === 'read' ? tr('编辑', 'Edit') : tr('返回阅读', 'Return to reading')
+    [tr('sidebar.external'), doc.title]
+  const modes = [{ value: 'live', icon: BookOpen, label: tr('editor.live') },
+    { value: 'source', icon: Code2, label: tr('editor.source') }, { value: 'split', icon: Columns2, label: tr('editor.split') }] as const
+  const editLabel = mode === 'read' ? tr('editor.edit') : tr('editor.read')
   return <>
     {!hideTools && <div className="document-tools">
       <div className="breadcrumbs" title={doc.path}>{segments.map((item, i) =>
         <span key={i}>{i > 0 && <i>/</i>}{item}</span>)}</div>
-      {mode !== 'read' && <div className="mode-switch" aria-label={tr('编辑视图', 'Editing view')}>
+      {mode !== 'read' && <div className="mode-switch" aria-label={tr('editor.view')}>
         {modes.map(({ value, icon: Icon, label }) => <button className={'tool-button' + (mode === value ? ' selected' : '')}
           key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
       </div>}
@@ -143,41 +144,41 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
         aria-pressed={mode !== 'read'} disabled={locked} onMouseDown={(event) => {
           if (mode === 'read') event.preventDefault()
         }} onClick={toggleEdit}><Pencil size={16}/></button>
-      <Menu label={tr('阅读布局', 'Reading layout')} labelVisible items={[
-        { text: tr('标准', 'Standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
-        { text: tr('宽屏', 'Wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
-        { text: tr('全宽', 'Full width'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'full' } })) },
+      <Menu label={tr('reader.layout')} labelVisible items={[
+        { text: tr('layout.standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
+        { text: tr('layout.wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
+        { text: tr('layout.full'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'full' } })) },
         ...extras.slice(0, 1),
-      ]}>{settings.layout === 'wide' ? tr('宽屏', 'Wide') : settings.layout === 'full' ? tr('全宽', 'Full width') : tr('标准', 'Standard')}
+      ]}>{settings.layout === 'wide' ? tr('layout.wide') : settings.layout === 'full' ? tr('layout.full') : tr('layout.standard')}
         <ChevronRight className="chevron expanded" size={12}/></Menu>
-      <Menu label={tr('文档操作', 'Document actions')} items={extras}><MoreHorizontal size={19}/></Menu>
+      <Menu label={tr('reader.actions')} items={extras}><MoreHorizontal size={19}/></Menu>
     </div>}
     {find && readerVisible && <div className="find-bar">
-      <input autoFocus aria-label={tr('在文档中查找', 'Find in document')} value={query}
+      <input autoFocus aria-label={tr('search.find')} value={query}
         onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => {
           if (event.key === 'Enter') { event.preventDefault(); jumpMatch(event.shiftKey ? -1 : 1) }
           if (event.key === 'Escape') { event.stopPropagation(); setFind(false) }
         }}/>
       <span>{matches.length ? match + 1 : 0} / {matches.length}</span>
-      <button className="icon-button" title={tr('上一个', 'Previous')} onClick={() => jumpMatch(-1)}><ArrowUp size={15}/></button>
-      <button className="icon-button" title={tr('下一个', 'Next')} onClick={() => jumpMatch(1)}><ArrowDown size={15}/></button>
-      <button className="icon-button" aria-label={tr('关闭查找', 'Close find')} onClick={() => setFind(false)}><X size={15}/></button>
+      <button className="icon-button" title={tr('find.previous')} onClick={() => jumpMatch(-1)}><ArrowUp size={15}/></button>
+      <button className="icon-button" title={tr('find.next')} onClick={() => jumpMatch(1)}><ArrowDown size={15}/></button>
+      <button className="icon-button" aria-label={tr('find.close')} onClick={() => setFind(false)}><X size={15}/></button>
     </div>}
     <div className={'document-panes mode-' + mode + ' live-width-' + settings.layout}>
-      {mode !== 'read' && <Suspense fallback={<p className="notice">{tr('正在打开编辑器…', 'Opening editor…')}</p>}>
+      {mode !== 'read' && <Suspense fallback={<p className="notice">{tr('editor.opening')}</p>}>
         <Editor doc={doc} dark={dark} line={editorLine} column={location?.column} margin={location?.editorTop}
           change={(draft) => changeDraft(doc.path, draft)} save={saving}
           live={mode === 'live'} preview={preview} locked={locked}/>
       </Suspense>}
       {readerVisible && <div ref={scroller} className={'reader-scroll layout-' + settings.layout}>
         {rendered?.attributes.length ? <details className="properties">
-          <summary>{tr('文档属性', 'Properties')}</summary><dl>{rendered.attributes.map(([key, value]) =>
+          <summary>{tr('reader.properties')}</summary><dl>{rendered.attributes.map(([key, value]) =>
             <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
         </details> : null}
         {rendered ? <Reader path={doc.path} html={rendered.html} reader={root} dark={dark}
-          resolveWiki={resolveWiki} onLink={onLink} onReady={onReady}/> : <p className="notice">{tr('正在排版…', 'Formatting…')}</p>}
+          resolveWiki={resolveWiki} onLink={onLink} onReady={onReady}/> : <p className="notice">{tr('reader.formatting')}</p>}
         {rendered && <div className="reader-end"><button className="tool-button" onClick={() => nav({ path: doc.path, top: 0 })}>
-          <ArrowUp size={15}/>{tr('返回顶部', 'Back to top')}</button></div>}
+          <ArrowUp size={15}/>{tr('reader.top')}</button></div>}
       </div>}
     </div>
   </>
@@ -189,10 +190,11 @@ function outlineTitle(title: string) {
   return suffix ? <>{title.slice(0, -suffix.length)}<span>{suffix}</span></> : title
 }
 
-export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump, tr }: {
+export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump }: {
   rendered: Rendered | null; active: string; progress: number; collapsed: string[]
-  setCollapsed: (id: string) => void; jump: (id: string) => void; tr: Tr
+  setCollapsed: (id: string) => void; jump: (id: string) => void
 }) {
+  const tr = useTranslation()
   const scroll = useRef<HTMLDivElement>(null)
   useEffect(() => { scroll.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' }) }, [active])
   function rows(items: Branch[], depth = 0) {
@@ -200,25 +202,25 @@ export function Outline({ rendered, active, progress, collapsed, setCollapsed, j
       <div className={'outline-row' + (active === item.id ? ' selected' : '')}
         style={{ paddingLeft: 'calc(' + depth + ' * clamp(7px, 5cqi, 14px))' }}>
         {item.children.length > 0 && <button className="icon-button outline-toggle"
-          aria-label={collapsed.includes(item.id) ? tr('展开', 'Expand') : tr('折叠', 'Collapse')}
+          aria-label={collapsed.includes(item.id) ? tr('outline.expand') : tr('outline.collapse')}
           aria-expanded={!collapsed.includes(item.id)} onClick={() => setCollapsed(item.id)}>
           <ChevronRight className={collapsed.includes(item.id) ? 'chevron' : 'chevron expanded'} size={12}/></button>}
         <button className="outline-title" title={item.title} aria-label={item.title}
           aria-current={active === item.id ? 'location' : undefined} onClick={() => jump(item.id)}>{outlineTitle(item.title)}</button>
-        <Menu label={tr('复制标题锚点', 'Copy heading anchor')} items={[
-          { text: tr('复制锚点', 'Copy anchor'), run: () => void navigator.clipboard.writeText('#' + item.id) },
+        <Menu label={tr('outline.copyHeading')} items={[
+          { text: tr('outline.copyAnchor'), run: () => void navigator.clipboard.writeText('#' + item.id) },
         ]}><MoreHorizontal size={13}/></Menu>
       </div>
       {!collapsed.includes(item.id) && rows(item.children, depth + 1)}
     </div>)
   }
-  return <aside className="outline" aria-label={tr('文档大纲', 'Document outline')}>
-    <header className="rail-head"><strong>{tr('文档大纲', 'Outline')}</strong></header>
+  return <aside className="outline" aria-label={tr('outline.label')}>
+    <header className="rail-head"><strong>{tr('outline.title')}</strong></header>
     <div className="outline-scroll" ref={scroll}>
-      {rendered?.headings.length ? rows(outlineTree(rendered.headings)) : <p>{tr('暂无标题', 'No headings')}</p>}
+      {rendered?.headings.length ? rows(outlineTree(rendered.headings)) : <p>{tr('outline.empty')}</p>}
     </div>
-    <footer className="progress-box"><span>{tr('阅读进度', 'Reading progress')} · {progress}%</span>
-      <progress aria-label={tr('阅读进度', 'Reading progress')} max="100" value={progress}/>
+    <footer className="progress-box"><span>{tr('outline.progress')} · {progress}%</span>
+      <progress aria-label={tr('outline.progress')} max="100" value={progress}/>
     </footer>
   </aside>
 }
