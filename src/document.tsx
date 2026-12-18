@@ -20,6 +20,7 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
   const settings = useApp((s) => s.settings)
   const root = useRef<HTMLElement>(null)
   const restored = useRef('')
+  const endHeading = useRef('')
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Range[]>([])
   const [match, setMatch] = useState(0)
@@ -37,17 +38,20 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
     const article = root.current
     if (!scroll || !article || !rendered) return
     const top = scroll.getBoundingClientRect().top
+    const span = scroll.scrollHeight - scroll.clientHeight
+    const atEnd = span - scroll.scrollTop <= 1 && (span > 1 || !!endHeading.current)
     let current = rendered.headings[0]?.id ?? ''
     let offset = 0
     const ids = new Set(rendered.headings.map((heading) => heading.id))
     for (const heading of article.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')) {
       if (!ids.has(heading.id) || heading.closest('.embedded')) continue
       const relative = heading.getBoundingClientRect().top - top
-      if (relative > 80) break
+      if (!atEnd && relative > 80) break
       current = heading.id
       offset = -relative
+      // Several short sections can share the same maximum scroll position.
+      if (atEnd && current === endHeading.current) break
     }
-    const span = scroll.scrollHeight - scroll.clientHeight
     const progress = span > 1 ? Math.round(100 * scroll.scrollTop / span) : 100
     onPosition(current, progress)
     const position = { heading: current, offset, top: scroll.scrollTop }
@@ -73,7 +77,10 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
     const scroll = scroller.current
     if (!scroll) return
     let frame = 0
+    let previousTop = scroll.scrollTop
     const handler = () => {
+      if (scroll.scrollTop < previousTop) endHeading.current = ''
+      previousTop = scroll.scrollTop
       if (frame) return
       frame = requestAnimationFrame(() => { frame = 0; measure() })
     }
@@ -89,9 +96,14 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
     const scroll = scroller.current
     if (!target || target.path !== doc.path || !article || !scroll) return
     const node = target.anchor ? findAnchor(article, target.anchor) : target.line ? sourceNode(article, target.line) : null
+    endHeading.current = ''
     if (node) {
-      scroll.scrollTo({ top: scroll.scrollTop + node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20,
+      const top = scroll.scrollTop + node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20
+      const span = scroll.scrollHeight - scroll.clientHeight
+      if (target.anchor && (span <= 1 || top >= span - 1)) endHeading.current = node.id
+      scroll.scrollTo({ top,
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+      if (span - scroll.scrollTop <= 1) measure()
     } else if (target.top != null || !target.anchor) scroll.scrollTo({ top: target.top ?? 0 })
   }, [target, doc.path, ready, mode])
 
@@ -172,6 +184,11 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
 }
 const measuredIdentity = (rendered: Rendered | null) => !!rendered
 
+function outlineTitle(title: string) {
+  const suffix = title.match(/(?:（[^（）]+）|\([^()]+\))$/u)?.[0]
+  return suffix ? <>{title.slice(0, -suffix.length)}<span>{suffix}</span></> : title
+}
+
 export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump, tr }: {
   rendered: Rendered | null; active: string; progress: number; collapsed: string[]
   setCollapsed: (id: string) => void; jump: (id: string) => void; tr: Tr
@@ -180,12 +197,14 @@ export function Outline({ rendered, active, progress, collapsed, setCollapsed, j
   useEffect(() => { scroll.current?.querySelector('[aria-current="location"]')?.scrollIntoView({ block: 'nearest' }) }, [active])
   function rows(items: Branch[], depth = 0) {
     return items.map((item) => <div key={item.id}>
-      <div className={'outline-row' + (active === item.id ? ' selected' : '')} style={{ paddingLeft: 6 + depth * 12 }}>
+      <div className={'outline-row' + (active === item.id ? ' selected' : '')}
+        style={{ paddingLeft: 'calc(' + depth + ' * clamp(7px, 5cqi, 14px))' }}>
         {item.children.length > 0 && <button className="icon-button outline-toggle"
           aria-label={collapsed.includes(item.id) ? tr('展开', 'Expand') : tr('折叠', 'Collapse')}
           aria-expanded={!collapsed.includes(item.id)} onClick={() => setCollapsed(item.id)}>
           <ChevronRight className={collapsed.includes(item.id) ? 'chevron' : 'chevron expanded'} size={12}/></button>}
-        <button title={item.title} aria-current={active === item.id ? 'location' : undefined} onClick={() => jump(item.id)}>{item.title}</button>
+        <button className="outline-title" title={item.title} aria-label={item.title}
+          aria-current={active === item.id ? 'location' : undefined} onClick={() => jump(item.id)}>{outlineTitle(item.title)}</button>
         <Menu label={tr('复制标题锚点', 'Copy heading anchor')} items={[
           { text: tr('复制锚点', 'Copy anchor'), run: () => void navigator.clipboard.writeText('#' + item.id) },
         ]}><MoreHorizontal size={13}/></Menu>

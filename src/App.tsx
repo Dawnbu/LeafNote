@@ -7,6 +7,7 @@ import { basename, desktop, inside, join, native, parent, type Hit, type Opened 
 import { DocumentView, Outline, type Location } from './document'
 import { readingPosition } from './navigation'
 import { Sidebar } from './sidebar'
+import { useTabReorder } from './tab-reorder'
 import { SearchPanel, type Command } from './search'
 import { SettingsPanel } from './settings'
 import { useUpdater } from './updater'
@@ -67,7 +68,7 @@ export default function App() {
   const [folds, setFolds] = useState<string[]>([])
   const [printing, setPrinting] = useState(false)
   const history = useRef<{ entries: Location[]; index: number }>({ entries: [], index: -1 })
-  const dragging = useRef('')
+  const reorder = useTabReorder(selectTab)
   const current = useRef({ report: (_e: unknown) => {}, closeTabs: async (_paths: string[]) => true,
     incoming: async () => {}, folder: () => {} })
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -562,27 +563,15 @@ export default function App() {
         settings={() => setModal('settings')} search={() => setModal('files')}
         open={(path) => { setTarget(null); safely(open(path)) }} items={entries} tr={tr}/>{divider('left')}</>}
       <main className="document-area">
-        {!!tabs.length && !immersive && <div className="tabbar" role="tablist" aria-label={tr('文档标签', 'Document tabs')}>
-          {tabs.map((item) => <ContextMenu.Root key={item.path}>
+        {!!tabs.length && !immersive && <div className="tabbar" ref={reorder.bar} role="tablist" aria-label={tr('文档标签', 'Document tabs')}>
+          {tabs.map((item, index) => <ContextMenu.Root key={item.path}>
             <ContextMenu.Trigger asChild>
-              <div className={'tab' + (item.path === active ? ' active' : '')} draggable onDragStart={(event) => {
-                dragging.current = item.path; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', item.title)
-              }} onDragOver={(event) => { if (dragging.current) event.preventDefault() }} onDragEnd={() => { dragging.current = '' }}
-              onDrop={(event) => {
-                event.preventDefault()
-                const from = dragging.current
-                dragging.current = ''
-                if (!from || from === item.path) return
-                update((s) => {
-                  const dragged = s.tabs.find((x) => x.path === from)
-                  if (!dragged) return s
-                  const next = s.tabs.filter((t) => t.path !== from)
-                  next.splice(s.tabs.findIndex((t) => t.path === item.path), 0, dragged)
-                  return { tabs: next }
-                })
-              }}>
+              <div className={'tab' + (item.path === active ? ' active' : '')}
+                data-dragging={reorder.drop?.path === item.path || undefined}
+                data-drop={reorder.drop?.gap === index ? 'before' :
+                  reorder.drop?.gap === tabs.length && index === tabs.length - 1 ? 'after' : undefined}>
                 <button className="tab-label" role="tab" aria-selected={item.path === active} title={item.path}
-                  onClick={() => selectTab(item.path)}><FileText size={15}/><span>{item.title}</span>
+                  {...reorder.label(item.path)}><FileText size={15}/><span>{item.title}</span>
                   {dirty(docs[item.path]) && <i className="dirty-dot" aria-label={tr('未保存', 'Unsaved')}/>}
                   {item.pinned && <Pin size={12}/>}</button>
                 <button className="icon-button tab-close" aria-label={tr('关闭 ', 'Close ') + item.title}
