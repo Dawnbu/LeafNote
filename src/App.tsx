@@ -11,7 +11,7 @@ import { readingPosition } from './navigation'
 import { Sidebar } from './sidebar'
 import { useTabReorder } from './tab-reorder'
 import { SearchPanel, type Command } from './search'
-import { LanguageMenu, SettingsPanel } from './settings'
+import { SettingsPanel } from './settings'
 import { useUpdater } from './updater'
 import { Menu, Modal, type MenuItem } from './ui'
 import { accept, activate, close, dirty, discardDraft, flush, initialize, loadDocument, loadError, openDocument, reload,
@@ -547,7 +547,6 @@ export default function App() {
       <button className="icon-button" aria-label={tr('nav.forward')} onClick={() => go(1)}><ArrowRight size={15}/></button>
       <span className="spacer"/>
       {immersive && <button className="tool-button" onClick={() => setImmersive(false)}>{tr('focus.exit')}</button>}
-      <LanguageMenu/>
       <button className="icon-button" title={tr('outline.togglePanel')} onClick={() => update({ rightOpen: !rightOpen })}><PanelRight size={16}/></button>
     </header>
     <div className="workbench" inert={installingUpdate}>

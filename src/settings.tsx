@@ -1,7 +1,5 @@
 import { useTranslation } from './i18n/useTranslation'
 import { languages, locales, resolveLanguage } from './i18n'
-import { DropdownMenu } from 'radix-ui'
-import { Check, ChevronDown, Languages } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { desktop, native } from './desktop'
 import { defaults, update, useApp, validateSettings, type Settings } from './state'
@@ -10,29 +8,6 @@ import type { Command } from './search'
 import { releasesUrl, updateInfo, type useUpdater } from './updater'
 
 type Updater = ReturnType<typeof useUpdater>
-
-function setLanguage(value: string) {
-  update(s => ({ settings: { ...s.settings, language: resolveLanguage(value) } }))
-}
-
-export function LanguageMenu() {
-  const language = useApp(s => s.settings.language)
-  const tr = useTranslation()
-  return <DropdownMenu.Root>
-    <DropdownMenu.Trigger className="tool-button language-switch" title={tr('language.switch')} aria-label={tr('language.switch')}>
-      <Languages size={16}/><span>{locales[language].name}</span><ChevronDown size={13}/>
-    </DropdownMenu.Trigger>
-    <DropdownMenu.Portal>
-      <DropdownMenu.Content className="menu" sideOffset={5} align="end" aria-label={tr('settings.language')}>
-        <DropdownMenu.RadioGroup value={language} onValueChange={setLanguage}>
-          {languages.map(id => <DropdownMenu.RadioItem key={id} value={id} lang={locales[id].tag}>
-            {locales[id].name}<DropdownMenu.ItemIndicator><Check size={15}/></DropdownMenu.ItemIndicator>
-          </DropdownMenu.RadioItem>)}
-        </DropdownMenu.RadioGroup>
-      </DropdownMenu.Content>
-    </DropdownMenu.Portal>
-  </DropdownMenu.Root>
-}
 
 export function SettingsPanel({ close, commands, report, updater }: {
   close: () => void; commands: Command[]; report: (message: unknown) => void; updater: Updater
@@ -65,7 +40,7 @@ export function SettingsPanel({ close, commands, report, updater }: {
       <div className="settings-page" key={section}>
         {section === 'appearance' && <>
           <label className="setting-row"><span>{tr('settings.language')}</span>
-            <select value={settings.language} onChange={event => setLanguage(event.target.value)}>
+            <select value={settings.language} onChange={event => change('language', resolveLanguage(event.target.value))}>
               {languages.map(id => <option key={id} value={id} lang={locales[id].tag}>{locales[id].name}</option>)}
             </select>
           </label>

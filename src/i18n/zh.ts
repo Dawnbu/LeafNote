@@ -85,7 +85,6 @@ export const messages = {
   'folder.open': '打开文件夹',
   'home.drop': '也可以将文件或文件夹拖到窗口',
   'home.read': '在这里阅读你的 Markdown 文件',
-  'language.switch': '切换界面语言',
   'layout.full': '全宽',
   'layout.standard': '标准',
   'layout.wide': '宽屏',

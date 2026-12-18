@@ -85,7 +85,6 @@ export const messages = {
   'folder.open': 'Open folder',
   'home.drop': 'You can also drop a file or folder here',
   'home.read': 'Read your Markdown files here',
-  'language.switch': 'Switch language',
   'layout.full': 'Full width',
   'layout.standard': 'Standard',
   'layout.wide': 'Wide',
