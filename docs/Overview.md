@@ -1,17 +1,26 @@
-# LeafNote 架构
+# LeafNote architecture
 
-应用以 React 和 Tauri 2 组成单进程产品。React 管理界面，Rust 管理用户授权、本地目录与文档、文件监听、搜索、打印和配置文件。
+**English** · [简体中文](zh-CN/Overview.md) · [Back to README](../README.md)
 
-界面采用经确认的[设计基准](leafnote-design.png)。
+LeafNote is a Tauri 2 desktop application. React manages the interface in a WebView. Rust handles local files, access grants, file watching, search, printing, and settings storage.
 
-| 区域 | 职责 |
-|---|---|
-| App / Sidebar / DocumentView | 工作空间、标签页、阅读模式、布局、大纲和上下文操作 |
-| Zustand 会话 | 独立维护工作空间、文档、标签、主题、收藏及阅读位置 |
-| Markdown Worker | unified 解析与清理，统一生成正文、源位置与标题锚点，提供缓存和延迟高亮 |
-| Reader | 按文档路径加载已授权图片和嵌入、处理链接、按可见区域渲染 Mermaid |
-| Editor | CodeMirror 6，搜索替换、源码编辑、分屏预览和换行保留 |
-| Rust 文件服务 | 文件路径规范化、权限检查、受版本保护的保存、异步搜索和 notify 事件合并 |
-| 导出 | 复用正文转换结果，独立处理打印布局及本地资源。Windows 通过 WebView2 输出 PDF |
+The three-pane layout follows the [original design reference](leafnote-design.png).
 
-应用数据目录有两份版本独立的本地文件。会话记录设置、打开标签、折叠状态和草稿；授权由 Rust 在原生文件选择、拖放或启动参数中记录。给前端的普通读写命令以已有授权为准。
+| Component | Responsibilities |
+| --- | --- |
+| App, Sidebar, and DocumentView | Workspaces, tabs, reading modes, layout, the document outline, and context menus |
+| Zustand session store | Workspaces, open documents, tabs, theme, favorites, and reading positions |
+| Markdown worker | Parse and sanitize Markdown with unified, generate HTML, source positions, and heading anchors together, cache results, and load syntax highlighting on demand |
+| Reader | Resolve links, load authorized images and embeds relative to the document, and render Mermaid diagrams as they approach the viewport |
+| Editor | Provide CodeMirror 6 editing, search and replace, live preview, source and split views, and line-ending preservation |
+| Rust file service | Normalize paths, check access, verify revisions before saving, run asynchronous searches, and combine file events from `notify` |
+| Export | Reuse the rendered document, resolve local resources, apply print layouts, and generate PDFs with WebView2 on Windows |
+
+## Local data
+
+LeafNote keeps two independently versioned files in the application data directory.
+
+- `session.json` stores settings, open tabs, expanded folders, reading positions, and drafts.
+- `grants.json` records the paths authorized by the native file picker, drag and drop, or startup arguments. Rust checks these grants when the interface requests a read or write.
+
+See [Application flows](Flow.md) for the steps behind opening, reading, and saving a document.

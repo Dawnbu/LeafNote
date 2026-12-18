@@ -1,9 +1,27 @@
-# LeafNote 开发记录
+# Development log
+
+**English** · [简体中文](zh-CN/Dev-Log.md) · [Back to README](../README.md)
+
+## 0.1.3 (in development)
+
+- Replaced native tab dragging with pointer events. An insertion marker shows where the tab will land, and the tab strip scrolls when the pointer reaches either edge.
+- Aligned headings at the same outline depth and let long titles wrap as the sidebar changes width. Fixed the active heading when several sections share the same end-of-document scroll position.
+
+## 0.1.2
+
+- Moved **Currently open** to the top of the sidebar by default and added **Close all**. The close flow checks for unsaved changes, including drafts in background tabs restored from a previous session.
+- Kept the reading position when entering edit mode. LeafNote uses the selected text or the visible paragraph to locate the source.
+
+## 0.1.1
+
+- Added signed updates for official Windows builds through GitHub Releases.
+- Made sidebar sections reorderable and replaced the recent reading list with **Currently open**.
+- Added a pencil button to switch between reading and editing, with inline Markdown previews and a prompt for unsaved changes.
 
 ## 0.1.0
 
-- 统一产品名 LeafNote。三栏样式以确认的低饱和概念图为基准，使用原生系统窗口控件。
-- 将工作空间和外部文件分开管理，统一使用规范路径作为文档身份。文件树按展开状态读取，大目录节点按可见范围绘制。
-- Markdown 合并到一个解析管线，避免正文与大纲各生成一套锚点。Vite 启用 Worker 导出条件，使 HTML 实体和公式解析能在后台运行。
-- 文件保存时校验磁盘版本。磁盘写入保留编码和换行，外部变化进入显式冲突处理。
-- Windows 使用 NSIS 的当前用户安装模式及 WebView2 引导程序。对已安装 WebView2 的系统，阅读器使用系统运行时。
+- Adopted the LeafNote name and a three-pane layout with a muted palette and native window controls.
+- Separated workspaces from external files. Canonical paths identify documents. The file tree loads expanded folders on demand and renders only the visible portion of large directories.
+- Unified Markdown processing so the reader and outline share anchors. Configured Vite to use worker-compatible exports for HTML entity and math parsing.
+- Added revision checks before saving, preserved encodings and line endings, and exposed conflicts when files change on disk.
+- Packaged Windows builds with a per-user NSIS installer and the WebView2 bootstrapper. LeafNote uses the installed system runtime when available.

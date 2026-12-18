@@ -1,7 +1,25 @@
-# LeafNote 调用链
+# Application flows
 
-- 打开文件夹：系统选择器 → Rust 规范化并保存授权 → Zustand 增加工作空间 → 查询根目录直接子项 → 展开时查询下一级。外部文件只增加文档和标签。
-- 阅读：磁盘文档 → Markdown Worker → 正文、标题和源码行号 → Reader 渲染图片与图表 → 大纲、跳转和阅读位置。相对路径以源文档为基准。
-- 编辑：CodeMirror → 草稿 → 预览 → 条件保存。Rust 比较磁盘内容版本，用临时文件替换。发生外部更新时保留草稿并显示冲突选项。
-- 全文搜索：命令或快捷键 → Rust 可取消任务 → 分批结果事件 → 选择结果 → 打开标签并按源行跳转。
-- 打印及导出：渲染当前草稿 → 等待本地图片、公式和图表 → 导出 HTML 或送入平台的打印视图。Windows 使用 WebView2 PDF 接口保存，打印预览走独立入口。
+**English** · [简体中文](zh-CN/Flow.md) · [Back to README](../README.md)
+
+## Open a folder or file
+
+The native picker returns a path. Rust normalizes it and records the access grant. Zustand adds the folder as a workspace and the sidebar loads its immediate children. Expanding a folder loads the next level. Opening an individual file creates a document and a tab without adding its parent as a workspace.
+
+## Read and navigate
+
+The Markdown worker turns the file contents into HTML, headings, and source line numbers. The reader resolves relative paths from the source document and loads images and diagrams. The outline and the reader share heading anchors for navigation and position tracking.
+
+## Edit and save
+
+CodeMirror updates the draft, which feeds the preview. Before saving, Rust compares the current file revision with the revision LeafNote opened. If they match, it writes a temporary file and replaces the original. If the disk version has changed, LeafNote keeps the draft and presents conflict resolution options.
+
+## Search across workspaces
+
+The search command or keyboard shortcut starts a cancellable Rust task. The interface receives results in batches. Selecting a match opens the corresponding tab and jumps to the source line.
+
+## Print and export
+
+LeafNote renders the current draft and waits for local images, formulas, and diagrams before exporting HTML or opening the platform print view. On Windows, direct PDF export uses WebView2. Print preview has a separate entry point.
+
+See [Architecture](Overview.md) for the components involved.
