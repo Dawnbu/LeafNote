@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 184" width="1080" height="184" role="img" aria-labelledby="title">
+  <title id="title">LeafNote</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #sky, #vein { fill: #182622 }
+      #sun { fill: #ead4a2 }
+      #hills { fill: #293e38 }
+      #ridge { fill: #345147 }
+      #woods { fill: #416656 }
+      #bank { fill: #294b40 }
+      #river { fill: #6a867b }
+      #water { stroke: #97ada1 }
+      #ground { fill: #1c372f }
+      #birds { stroke: #c5dacf }
+      #branches { fill: #101e19 }
+      #stems { stroke: #527b63 }
+      #book { fill: #749b8d }
+      #leaf { fill: #a3d9b7 }
+      #tip { fill: #e1ad79 }
+      #name { fill: #fbf8ef }
+    }
+  </style>
+  <defs>
+    <clipPath id="page"><rect width="1080" height="184" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#page)">
+    <rect id="sky" width="1080" height="184" fill="#faf7ee"/>
+    <!-- Foothills and morning light -->
+    <circle id="sun" cx="866" cy="75" r="32" fill="#eab174"/>
+    <path id="hills" fill="#e6e7d8" d="M0 30Q69 52 110 83T204 111Q256 117 310 141L400 161 567 168 733 136Q790 93 824 94C876 95 892 65 955 43L1080 32V184H0Z"/>
+    <path id="ridge" fill="#cad9c9" d="M0 58C91 40 120 106 212 129S351 156 420 171C594 161 687 150 745 127Q808 101 873 98C954 93 969 32 1080 38V184H0Z"/>
+    <path id="woods" fill="#adc5b5" d="M0 52Q68 78 102 110C154 151 241 131 306 161L469 180 690 163Q759 129 851 131C952 132 1006 61 1080 74V184H0Z"/>
+    <path id="bank" fill="#7ca493" d="M0 80C101 90 91 149 216 155Q272 159 350 184H0ZM733 184C819 144 853 156 909 133Q1002 90 1080 99V184Z"/>
+    <path id="river" fill="#f6f3e9" d="M253 184Q337 164 494 158L635 151Q695 145 717 137Q694 147 653 153L579 160C527 168 730 156 833 171L906 184Z"/>
+    <path id="water" d="M647 169h91m-350 6h74m-41-6h101m42-7h39m-126 16h43" fill="none" stroke="#cedacf" stroke-width="2" stroke-linecap="round"/>
+    <path id="ground" fill="#477969" d="M0 122C98 115 125 171 264 184H0ZM811 184C905 171 995 117 1080 114V184Z"/>
+    <path id="birds" fill="none" stroke="#46695b" stroke-width="1.8" stroke-linecap="round" d="M794 54q6-1 11 5 3-7 11-8m-32 22q5-1 8 3 2-5 8-6m29-33q4-1 7 3 2-5 7-5"/>
+    <!-- Leaf silhouettes in the margins -->
+    <g id="branches" fill="#255947">
+      <path d="M-14 151Q49 110 117 91Q55 116 0 153ZM29 127Q40 96 26 49Q5 87 29 127ZM61 111Q82 76 76 38Q46 69 61 111ZM91 99Q108 65 157 66Q134 93 91 99ZM45 122Q92 111 121 140Q74 147 45 122ZM5 147Q61 132 91 174Q37 178 5 147Z"/>
+      <path d="M1089 113Q1047 110 1001 145L943 191Q1009 126 1089 109ZM1043 119Q1016 102 1028 49Q1051 73 1043 119ZM1008 139Q979 120 977 83Q1007 102 1008 139ZM979 160Q939 164 915 126Q961 131 979 160ZM991 154Q1030 157 1054 137Q1024 135 991 154ZM959 177Q1003 152 1038 184L952 187Z"/>
+    </g>
+    <path id="stems" d="M28 82l2 38m31-15 10-44m27 35 35-20m-80 47 43 11m-77 14 47 14m976-48-10-42m-26 64-21-37m-12 59-37-23m65 17 35-10" stroke="#9abb98" fill="none" stroke-linecap="round" stroke-width="1.2"/>
+    <!-- The same open book and leaf used in the workspace -->
+    <g transform="translate(314 36) scale(2.85)">
+      <path id="book" fill="#699483" d="M3 8Q12 9 16 15v15Q11 24 3 24Z"/>
+      <path id="leaf" fill="#1c604a" d="M19 29Q18 21 22 13Q26 6 34 3C33 12 35 23 19 29Z"/>
+      <path id="vein" fill="#faf7ee" d="M17 32Q19 22 29 11Q22 22 20 30Z"/>
+      <path id="tip" fill="#b4713e" d="M7 3q10 2 11 11Q14 9 8 8Z"/>
+    </g>
+    <text id="name" x="432" y="117" fill="#203e34" font-family="Georgia, Cambria, 'Times New Roman', serif" font-size="87" font-weight="700" letter-spacing="-3" textLength="333" lengthAdjust="spacingAndGlyphs">LeafNote</text>
+  </g>
+</svg>
