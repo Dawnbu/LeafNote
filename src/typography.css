@@ -1,17 +1,16 @@
 .markdown-body {
   font-family: var(--body-font, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif);
   font-size: var(--body-size, 16px); line-height: var(--body-leading, 1.8);
-  overflow-wrap: anywhere; color: var(--ink, #292b2d);
+  overflow-wrap: anywhere; color: var(--text, #292b2d);
 }
-.markdown-body :is(h1,h2,h3,h4,h5,h6) { font-weight: 650; line-height: 1.32; margin: 1.2em 0 .48em; scroll-margin-top: 20px; }
-.markdown-body h1 { font-size: 2.15em; letter-spacing: -.025em; }
-.markdown-body h2 { font-size: 1.55em; letter-spacing: -.015em; }
-.markdown-body h3 { font-size: 1.24em; }
+.markdown-body :is(h1,h2,h3,h4,h5,h6) { font-family: var(--serif, inherit); color: var(--ink, inherit); font-weight: 700; line-height: 1.45; margin: 1.5em 0 .65em; scroll-margin-top: 20px; }
+.markdown-body h1 { font-size: 2em; letter-spacing: .015em; }
+.markdown-body h2 { font-size: 1.34em; }
+.markdown-body h3 { font-size: 1.14em; }
 .markdown-body h4 { font-size: 1.08em; }
 .markdown-body h5, .markdown-body h6 { font-size: 1em; }
 .markdown-body > :first-child { margin-top: 0; }
 .markdown-body p { margin: 0 0 var(--paragraph-gap, 12px); }
-.markdown-body h1 + p { color: var(--muted, #676d74); }
 .markdown-body a { color: var(--accent-text, #426580); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .markdown-body hr { border: 0; border-top: 1px solid var(--line, #ddd); margin: 1.3em 0; }
 .markdown-body :is(ul,ol) { padding-left: 1.5em; margin: .55em 0 .9em; }
@@ -20,7 +19,8 @@
 .markdown-body li + li { margin-top: .16em; }
 .markdown-body .task-list-item { list-style: none; }
 .markdown-body .task-list-item input { margin-inline: -1.3em .3em; vertical-align: baseline; }
-.markdown-body blockquote { border-left: 3px solid var(--line, #ddd); padding: .35em 1em; margin: .8em 0; color: var(--muted, #676d74); }
+.markdown-body blockquote { position: relative; padding-left: 2em; margin: 1.4em 0; color: var(--accent-text, #21634d); font-family: var(--serif, inherit); }
+.markdown-body blockquote::before { content: "“"; position: absolute; left: 0; top: 0; font: 2.6em/1 Georgia, serif; opacity: .65; }
 .markdown-body blockquote > :last-child, .markdown-body .callout > :last-child { margin-bottom: 0; }
 .markdown-body .callout, .markdown-body .embedded { border-radius: 6px; padding: .7em 1em; margin: .85em 0; background: var(--control, #f3f4f4); }
 .markdown-body .callout-title { font-weight: 650; }
@@ -45,6 +45,7 @@
 .markdown-body th { text-align: start; background: var(--control, #f1f2f3); font-weight: 650; }
 .markdown-body img, .markdown-body svg { max-width: 100%; height: auto; }
 .markdown-body img { display: inline-block; vertical-align: middle; cursor: zoom-in; object-fit: contain; }
+:root[data-theme=dark] .markdown-body img[data-resource$=".svg" i] { background: #f7f6f0; border-radius: 4px; }
 .markdown-body .image-placeholder { color: var(--muted, #666); text-decoration: underline dotted; cursor: pointer; }
 .markdown-body .diagram { background: var(--control, #f4f5f6); border-radius: 6px; padding: 1em; margin-bottom: 1em; text-align: center; overflow: auto; cursor: zoom-in; }
 .markdown-body .diagram svg { display: block; width: 100%; margin-inline: auto; max-height: 460px; }
@@ -53,7 +54,7 @@
 .markdown-body .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body:not(.html-export) > .print-content {
   position: fixed; width: min(760px, 100%); left: -20000px; top: 0; color-scheme: light;
-  --ink: #222; --muted: #575d63; --accent-text: #426580; --line: #dedfe0; --control: #f3f4f4; --warning: #f6efe1;
+  --ink: #222; --text: #222; --muted: #575d63; --accent-text: #426580; --line: #dedfe0; --control: #f3f4f4; --warning: #f6efe1;
 }
 body.html-export { margin: 32px auto; padding: 0 24px; max-width: 1060px; height: auto; overflow: visible; }
 @media print {

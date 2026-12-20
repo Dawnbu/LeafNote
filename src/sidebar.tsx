@@ -1,28 +1,34 @@
+import { useTranslation } from './i18n/useTranslation'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { ChevronRight, FileText, Folder, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Search, Settings2 } from 'lucide-react'
+import { ChevronRight, History, Star, FileSymlink, FileText, Folder, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Search, Settings2 } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import { inside, native, type Entry, type Opened } from './desktop'
 import { update, useApp } from './state'
 import { Menu, type MenuItem } from './ui'
 import { isSidebarSection, moveSidebarSection, type SidebarSection } from './sidebar-order'
 
+const rowHeight = 35
+
 type Row = Opened & { depth: number; root?: boolean }
-export const Sidebar = memo(function Sidebar({ pick, settings, search, open, closeAll, items, changed, tr }: {
+export const Sidebar = memo(function Sidebar({ pick, settings, search, open, closeAll, items, changed, children }: {
+  children: React.ReactNode
   pick: (directory: boolean) => void; settings: () => void; search: () => void
   closeAll: () => void
   open: (path: string) => void; items: (item: Opened, root?: boolean) => MenuItem[]
-  changed: number; tr: (zh: string, en: string) => string
+  changed: number
 }) {
+  const tr = useTranslation()
   const roots = useApp((s) => s.roots)
   const tabs = useApp((s) => s.tabs)
   const current = useApp((s) => s.active)
   const expanded = useApp((s) => s.expanded)
   const ignored = useApp((s) => s.settings.ignored)
   const sort = useApp((s) => s.settings.sort)
+  const recent = useApp(s => s.recent).filter(item => !item.directory)
   const favorites = useApp((s) => s.favorites)
   const order = useApp((s) => s.sidebarOrder)
   const [loaded, setLoaded] = useState<Record<string, Entry[]>>({})
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, boolean>>({})
   const [scroll, setScroll] = useState({ top: 0, height: 700, tree: 0 })
   const scrollRef = useRef<HTMLDivElement>(null)
   const treeRef = useRef<HTMLDivElement>(null)
@@ -38,14 +44,14 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
         const rows = await native.list(path, ignored)
         if (alive) {
           setLoaded((prev) => ({ ...prev, [path]: rows }))
-          setErrors((prev) => prev[path] ? { ...prev, [path]: '' } : prev)
+          setErrors((prev) => prev[path] ? { ...prev, [path]: false } : prev)
         }
       } catch {
-        if (alive) setErrors((prev) => ({ ...prev, [path]: tr('无法读取目录', 'Cannot read folder') }))
+        if (alive) setErrors((prev) => ({ ...prev, [path]: true }))
       }
     }))
     return () => { alive = false }
-  }, [roots, expanded, ignored, changed, tr])
+  }, [roots, expanded, ignored, changed])
   const rows = useMemo(() => {
     const output: Row[] = []
     const add = (item: Opened, depth: number, root = false) => {
@@ -81,23 +87,24 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     const tree = treeRef.current
     const index = rows.findIndex((row) => row.path === current)
     if (!el || !tree || index < 0) return
-    const top = tree.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + index * 30
-    if (top < el.scrollTop || top + 30 > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
+    const top = tree.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + index * rowHeight
+    if (top < el.scrollTop || top + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
   }, [current, rows])
   const toggle = (path: string) => update((s) => ({ expanded: s.expanded.includes(path) ?
     s.expanded.filter((p) => p !== path) : [...s.expanded, path] }))
   const external = tabs.filter((tab) => !roots.some((root) => inside(tab.path, root.path)))
   const itemRow = (row: Row) => {
     const openFolder = expanded.includes(row.path)
+    const error = errors[row.path] && tr('sidebar.folderError')
     return <ContextMenu.Root key={row.path}>
       <ContextMenu.Trigger asChild>
         <button className={'tree-row' + (row.path === current ? ' selected' : '')}
-          style={{ paddingLeft: 8 + row.depth * 15 }} title={errors[row.path] || row.path}
+          style={{ paddingLeft: 8 + row.depth * 15, height: rowHeight }} title={error || row.path}
           aria-current={row.path === current || undefined} aria-expanded={row.directory ? openFolder : undefined}
           onClick={() => row.directory ? toggle(row.path) : open(row.path)}>
           {row.directory && <ChevronRight className={openFolder ? 'chevron expanded' : 'chevron'} size={12}/>}
           {row.directory ? (openFolder ? <FolderOpen size={16}/> : <Folder size={16}/>) : <FileText size={15}/>}
-          <span>{row.title}</span>{errors[row.path] && <i aria-label={errors[row.path]}>!</i>}
+          <span>{row.title}</span>{error && <i aria-label={error}>!</i>}
         </button>
       </ContextMenu.Trigger>
       <ContextMenu.Portal><ContextMenu.Content className="menu">
@@ -107,18 +114,19 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     </ContextMenu.Root>
   }
   const asRows = (list: Opened[]) => list.map((item) => itemRow({ ...item, depth: 0 }))
-  const from = rows.length < 180 ? 0 : Math.min(rows.length, Math.max(0, Math.floor((scroll.top - scroll.tree) / 30) - 12))
-  const to = rows.length < 180 ? rows.length : Math.min(rows.length, from + Math.ceil(scroll.height / 30) + 28)
+  const from = rows.length < 180 ? 0 : Math.min(rows.length, Math.max(0, Math.floor((scroll.top - scroll.tree) / rowHeight) - 12))
+  const to = rows.length < 180 ? rows.length : Math.min(rows.length, from + Math.ceil(scroll.height / rowHeight) + 28)
   const labels = {
-    workspace: tr('工作空间', 'Workspace'), external: tr('外部文件', 'External files'),
-    favorites: tr('收藏', 'Favorites'), open: tr('当前打开', 'Currently open'),
+    recent: tr('sidebar.recent'),
+    workspace: tr('sidebar.workspace'), external: tr('sidebar.external'),
+    favorites: tr('sidebar.favorites'), open: tr('sidebar.current'),
   }
   function reorder(source: SidebarSection, target: SidebarSection, side: 'before' | 'after') {
     const next = moveSidebarSection(order, source, target, side)
     if (next !== order) {
       update({ sidebarOrder: next })
       const position = next.indexOf(source) + 1
-      announce(tr(labels[source] + '已移到第 ' + position + ' 位', labels[source] + ' moved to position ' + position))
+      announce(tr('sidebar.moved', { section: labels[source], position }))
     }
   }
   function hit(x: number, y: number, source: SidebarSection) {
@@ -161,29 +169,31 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     if (dragging) frame = requestAnimationFrame(scroll)
     return () => cancelAnimationFrame(frame)
   }, [dragging])
-  const [collapsed, setCollapsed] = useState<Partial<Record<SidebarSection, boolean>>>({ favorites: true })
+  const [collapsed, setCollapsed] = useState<Partial<Record<SidebarSection, boolean>>>({ favorites: true, recent: true, external: true })
   const workspaceActions = <>
-    <button className="icon-button" onClick={() => pick(true)} title={tr('打开文件夹', 'Open folder')} aria-label={tr('打开文件夹', 'Open folder')}><FolderPlus size={17}/></button>
-    <Menu label={tr('工作空间操作', 'Workspace actions')} items={[
-      { text: tr('打开文件…', 'Open file…'), run: () => pick(false) },
-      { text: tr('打开文件夹…', 'Open folder…'), run: () => pick(true) },
-      { text: tr('按名称排序', 'Sort by name'), run: () => update((s) => ({ settings: { ...s.settings, sort: 'name' } })) },
-      { text: tr('按修改时间排序', 'Sort by date'), run: () => update((s) => ({ settings: { ...s.settings, sort: 'modified' } })) },
+    <button className="icon-button" onClick={() => pick(true)} title={tr('folder.open')} aria-label={tr('folder.open')}><FolderPlus size={17}/></button>
+    <Menu label={tr('sidebar.actions')} items={[
+      { text: tr('sidebar.openFile'), run: () => pick(false) },
+      { text: tr('sidebar.openFolder'), run: () => pick(true) },
+      { text: tr('sidebar.byName'), run: () => update((s) => ({ settings: { ...s.settings, sort: 'name' } })) },
+      { text: tr('sidebar.byDate'), run: () => update((s) => ({ settings: { ...s.settings, sort: 'modified' } })) },
     ]}><MoreHorizontal size={17}/></Menu>
   </>
   const content = {
+    recent: recent.length ? asRows(recent) : <p>{tr('sidebar.noRecent')}</p>,
     workspace: <>
-      <div className="tree" ref={treeRef} style={{ paddingTop: from * 30, paddingBottom: (rows.length - to) * 30 }}>
+      <div className="tree" ref={treeRef} style={{ paddingTop: from * rowHeight, paddingBottom: (rows.length - to) * rowHeight }}>
         {rows.slice(from, to).map(itemRow)}
       </div>
-      {!roots.length && <button className="rail-add" onClick={() => pick(true)}>{tr('打开文件夹', 'Open folder')}</button>}
+      {!roots.length && <button className="rail-add" onClick={() => pick(true)}>{tr('folder.open')}</button>}
     </>,
-    external: external.length ? asRows(external.map((tab) => ({ ...tab, directory: false }))) : <p>{tr('暂无外部文件', 'No external files')}</p>,
-    favorites: favorites.length ? asRows(favorites) : <p>{tr('暂无收藏', 'No favorites yet')}</p>,
-    open: tabs.length ? asRows(tabs.map((tab) => ({ ...tab, directory: false }))) : <p>{tr('暂无打开的文件', 'No open files')}</p>,
+    external: external.length ? asRows(external.map((tab) => ({ ...tab, directory: false }))) : <p>{tr('sidebar.noExternal')}</p>,
+    favorites: favorites.length ? asRows(favorites) : <p>{tr('sidebar.noFavorites')}</p>,
+    open: tabs.length ? asRows(tabs.map((tab) => ({ ...tab, directory: false }))) : <p>{tr('sidebar.noOpen')}</p>,
   }
-  return <aside className="sidebar" aria-label={tr('工作空间', 'Workspace')}>
-    <button className="file-search" onClick={search}><Search size={15}/><span>{tr('搜索文件…', 'Find files…')}</span><kbd>Ctrl+P</kbd></button>
+  return <aside className="sidebar" aria-label={tr('sidebar.workspace')}>
+    {children}
+    <button className="file-search" onClick={search}><Search size={15}/><span>{tr('sidebar.find')}</span><kbd>Ctrl+P</kbd></button>
     <div className="rail-scroll" ref={scrollRef}>
       {order.map((section, index) => <section className="rail-group sidebar-section" data-sidebar-section={section}
         data-drop={drop?.target === section ? drop.side : undefined} key={section} aria-label={labels[section]}>
@@ -191,13 +201,16 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
           <button className="sidebar-section-title" aria-expanded={!collapsed[section]}
             onClick={() => setCollapsed((old) => ({ ...old, [section]: !old[section] }))}>
             <ChevronRight size={12} className={collapsed[section] ? 'chevron' : 'chevron expanded'}/>
+            {section === 'recent' && <History size={15}/>}
+            {section === 'favorites' && <Star size={15}/>}
+            {section === 'external' && <FileSymlink size={15}/>}
             {labels[section]}
           </button>
           {section === 'workspace' && workspaceActions}
           {section === 'open' && <button className="tool-button close-all" disabled={!tabs.length}
-            onClick={closeAll}>{tr('全部关闭', 'Close all')}</button>}
-          <button className="icon-button sidebar-grip" aria-label={tr('调整' + labels[section] + '位置', 'Reorder ' + labels[section])}
-            title={tr('拖动区块，或按 Alt + ↑ / ↓', 'Drag section, or press Alt + ↑ / ↓')}
+            onClick={closeAll}>{tr('sidebar.closeAll')}</button>}
+          <button className="icon-button sidebar-grip" aria-label={tr('sidebar.reorder', { section: labels[section] })}
+            title={tr('sidebar.drag')}
             onPointerDown={(event) => {
               if (event.button !== 0 || drag.current) return
               event.currentTarget.setPointerCapture(event.pointerId)
@@ -233,6 +246,6 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
       </section>)}
     </div>
     <div role="status" className="sr-only">{announcement}</div>
-    <footer className="rail-foot"><button className="tool-button" onClick={settings}><Settings2 size={16}/>{tr('设置', 'Settings')}</button></footer>
+    <footer className="rail-foot"><button className="tool-button" onClick={settings}><Settings2 size={16}/>{tr('settings.title')}</button></footer>
   </aside>
 })

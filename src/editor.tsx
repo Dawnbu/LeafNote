@@ -4,7 +4,8 @@ import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { markdown } from '@codemirror/lang-markdown'
 import { openSearchPanel } from '@codemirror/search'
-import type { Document } from './state'
+import { useApp, type Document } from './state'
+import { locales } from './i18n'
 import { livePreview, showPreview, type PreviewContext } from './live-preview'
 import type { PreviewBlock } from './markdown/engine'
 
@@ -35,6 +36,8 @@ export default function Editor({ doc, dark, line, column = 0, margin = 32, chang
   const container = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView>(null)
   const liveExtension = useRef(new Compartment())
+  const languageExtension = useRef(new Compartment())
+  const phrases = useApp(s => locales[s.settings.language].phrases)
   const themeExtension = useRef(new Compartment())
   const editableExtension = useRef(new Compartment())
   const current = useRef({ doc, change, save, dark, live, preview, locked })
@@ -51,6 +54,7 @@ export default function Editor({ doc, dark, line, column = 0, margin = 32, chang
     const initial = EditorState.create({
       doc: doc.draft.replace(/\r\n?/g, '\n'),
       extensions: [basicSetup, markdown(), EditorView.lineWrapping,
+        languageExtension.current.of(EditorState.phrases.of(phrases)),
         themeExtension.current.of(EditorView.theme({}, { dark })),
         editableExtension.current.of(EditorState.readOnly.of(locked)),
         liveExtension.current.of(live ? livePreview : []),
@@ -76,6 +80,9 @@ export default function Editor({ doc, dark, line, column = 0, margin = 32, chang
     editor.focus()
     return () => { editor.dom.removeEventListener('leafnote-composition-finished', finished); editor.destroy(); view.current = null }
   }, [path])
+  useEffect(() => {
+    view.current?.dispatch({ effects: languageExtension.current.reconfigure(EditorState.phrases.of(phrases)) })
+  }, [phrases])
   useEffect(() => {
     view.current?.dispatch({ effects: themeExtension.current.reconfigure(EditorView.theme({}, { dark })) })
   }, [dark])

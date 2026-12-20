@@ -1,4 +1,4 @@
-export const sidebarSections = ['open', 'workspace', 'external', 'favorites'] as const
+export const sidebarSections = ['open', 'workspace', 'recent', 'favorites', 'external'] as const
 export type SidebarSection = typeof sidebarSections[number]
 
 export function isSidebarSection(value: unknown): value is SidebarSection {

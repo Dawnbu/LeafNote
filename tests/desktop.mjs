@@ -57,7 +57,7 @@ const executable = resolve(process.env.LEAFNOTE_TEST_EXE ?? 'src-tauri/target/de
 let processHandle
 let browser
 let launchCount = 0
-async function launch(args) {
+async function launch(args, workspaceName = '工作空间') {
   const port = await freePort()
   const url = 'http://127.0.0.1:' + port
   const env = { ...process.env, LEAFNOTE_TEST_DATA: join(base, 'session'),
@@ -77,7 +77,7 @@ async function launch(args) {
   page.on('response', (response) => { if (response.status() >= 400) console.error('HTTP', response.status(), response.url()) })
   page.on('requestfailed', (request) => console.error('Request failed:', request.url(), request.failure()))
   page.on('console', (message) => { if (message.type() === 'error') console.error('Browser:', message.text()) })
-  await expect(page.getByRole('complementary', { name: '工作空间' })).toBeVisible({ timeout: 30000 })
+  await expect(page.getByRole('complementary', { name: workspaceName })).toBeVisible({ timeout: 30000 })
   return page
 }
 async function stop() {
@@ -101,7 +101,14 @@ try {
   await expect(page.locator('.markdown-body h1')).toHaveText('系统设计文档', { timeout: 35000 })
   await expect(page.locator('.diagram svg')).toHaveCount(1, { timeout: 30000 })
   await expect(page.locator('.diagram svg')).toContainText('Client')
+  await page.mouse.move(10, 10)
   await page.screenshot({ path: join(base, 'light.png') })
+  await page.locator('.appearance-trigger').click()
+  await page.getByRole('button', { name: '浅色', exact: true }).click()
+  await page.getByRole('button', { name: '暖棕', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveAttribute('data-paper', 'sepia')
+  await page.screenshot({ path: join(base, 'sepia.png') })
 
   await page.keyboard.press('Control+f')
   await page.getByRole('textbox', { name: '在文档中查找' }).fill('系统架构')
@@ -126,6 +133,16 @@ try {
   await expect(sidebarSections.first()).toHaveAttribute('data-sidebar-section', 'open')
   const openFiles = page.getByRole('region', { name: '当前打开' })
   await expect(openFiles.getByRole('button', { name: 'Design.md', exact: true })).toHaveAttribute('aria-current', 'true')
+  const firstTab = await page.getByRole('tab', { name: 'Study-Notes.md' }).boundingBox()
+  const secondTab = await page.getByRole('tab', { name: 'Design.md' }).boundingBox()
+  await page.mouse.move(firstTab.x + firstTab.width / 2, firstTab.y + firstTab.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(secondTab.x + secondTab.width / 2, secondTab.y + secondTab.height / 2, { steps: 12 })
+  await expect(page.locator('.tab[data-drop]')).toHaveCount(1)
+  await page.mouse.up()
+  await expect(page.getByRole('tab').first()).toHaveText('Design.md')
+  await expect(page.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true')
+  await expect(openFiles.locator('.tree-row').first()).toHaveText('Design.md')
   await openFiles.getByRole('button', { name: 'Study-Notes.md', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Study-Notes.md' })).toHaveAttribute('aria-selected', 'true')
   await page.getByRole('tab', { name: 'Design.md' }).click()
@@ -212,12 +229,20 @@ try {
   await expect(page.getByRole('button', { name: '4. 部署方案', exact: true })).toHaveAttribute('aria-current', 'location', { timeout: 15000 })
   await expect.poll(async () => JSON.parse(await readFile(join(base, 'session', 'session.json'), 'utf8')).positions[design]?.heading).toBe('4-部署方案')
   await page.screenshot({ path: join(base, 'dark.png') })
+  await page.locator('.bookmark-button').click()
+  await expect.poll(async () => JSON.parse(await readFile(join(base, 'session', 'session.json'), 'utf8')).bookmarks[design]?.heading).toBe('4-部署方案')
 
   await stop()
   page = await launch([])
   await expect(page.locator('[data-sidebar-section]').nth(1)).toHaveAttribute('data-sidebar-section', 'open')
+  await expect(page.getByRole('tab').first()).toHaveText('Design.md')
   await expect(page.locator('.cm-content')).toHaveCount(0)
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('.resume')).toContainText('4. 部署方案')
+  await page.locator('.appearance-trigger').click()
+  await page.getByRole('button', { name: '浅色', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-paper', 'sepia')
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('tab', { name: 'Study-Notes.md' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Design.md' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('button', { name: '4. 部署方案', exact: true })).toHaveAttribute('aria-current', 'location', { timeout: 15000 })
@@ -269,6 +294,14 @@ try {
   await expect(restoredCloseAll).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Project Docs', exact: true })).toBeVisible()
   assert.equal(await readFile(external, 'utf8'), '# 外部笔记\n\n真实文件来自另一目录。\n')
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await page.getByRole('combobox', { name: '语言', exact: true }).selectOption('en')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => JSON.parse(await readFile(join(base, 'session', 'session.json'), 'utf8')).settings.language).toBe('en')
+  await stop()
+  page = await launch([], 'Workspace')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.getByRole('button', { name: 'Project Docs', exact: true })).toBeVisible()
   console.log('Windows desktop smoke passed. Screenshots and fixtures:', base)
 } catch (error) {
   const page = browser?.contexts()[0]?.pages()[0]

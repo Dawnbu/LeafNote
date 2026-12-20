@@ -4,6 +4,7 @@ import { Dialog } from 'radix-ui'
 import DOMPurify from 'dompurify'
 import { native, localRef } from '../desktop'
 import { state, useApp, type Settings } from '../state'
+import { locales } from '../i18n'
 import { render } from './client'
 
 export function linkParts(href: string) {
@@ -78,6 +79,7 @@ interface HydrateOptions {
 }
 export async function hydrate(root: HTMLElement, html: string, path: string, opts: HydrateOptions) {
   if (opts.signal?.aborted) return
+  const { tr } = locales[opts.settings.language]
   root.replaceChildren(protectImages(html))
   for (const table of root.querySelectorAll('table')) {
     const wrapper = document.createElement('div')
@@ -91,7 +93,7 @@ export async function hydrate(root: HTMLElement, html: string, path: string, opt
       const label = document.createElement('span')
       label.className = 'image-placeholder'
       label.textContent = (image as HTMLImageElement).alt || ref
-      label.title = opts.settings.language === 'en' ? 'Image unavailable or access required' : '图片不可用或需要授权'
+      label.title = tr('reader.imageUnavailable')
       label.dataset.imageReference = ref
       image.replaceWith(label)
     }
@@ -149,7 +151,7 @@ export async function hydrate(root: HTMLElement, html: string, path: string, opt
       }
       node.parentElement?.tagName === 'P' && node.parentElement.childNodes.length === 1 ?
         node.parentElement.replaceWith(section) : node.replaceWith(section)
-    } catch { node.classList.add('unresolved-embed'); node.title = opts.settings.language === 'en' ? 'Embed unavailable' : '无法嵌入，点击打开'; }
+    } catch { node.classList.add('unresolved-embed'); node.title = tr('reader.embedUnavailable') }
   })
   const targets = Array.from(root.querySelectorAll<HTMLElement>('pre[data-mermaid]'))
   if (opts.exporting) await Promise.all(targets.map((target) => draw(target, opts.dark)))
@@ -173,14 +175,23 @@ export async function hydrate(root: HTMLElement, html: string, path: string, opt
   }
 }
 
+// Keep the document, scroll position and loaded resources intact when switching languages.
+function updateReaderLabels(root: HTMLElement, language: Settings['language']) {
+  const { tr } = locales[language]
+  root.querySelectorAll<HTMLElement>('.copy-code').forEach(el => { el.textContent = tr('reader.copy') })
+  root.querySelectorAll<HTMLElement>('.image-placeholder').forEach(el => { el.title = tr('reader.imageUnavailable') })
+  root.querySelectorAll<HTMLElement>('.unresolved-embed').forEach(el => { el.title = tr('reader.embedUnavailable') })
+}
+
 export function Reader({ path, html, dark, reader, resolveWiki, onLink, onReady }: {
   path: string; html: string; dark: boolean; reader: RefObject<HTMLElement | null>
   resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; onReady: () => void
 }) {
   const settings = useApp((s) => s.settings)
+  const { tr } = locales[settings.language]
   const [zoom, setZoom] = useState<{ url?: string; svg?: string; title: string } | null>(null)
   const [scale, setScale] = useState(1)
-  const [copy, setCopy] = useState('')
+  const [copy, setCopy] = useState(false)
   const opts = useRef(settings)
   opts.current = settings
   useEffect(() => {
@@ -188,10 +199,16 @@ export function Reader({ path, html, dark, reader, resolveWiki, onLink, onReady 
     if (!element) return
     const urls: string[] = []
     const controller = new AbortController()
-    void hydrate(element, html, path, { settings: opts.current, dark, resolveWiki, urls, signal: controller.signal })
+    const settings = opts.current
+    void hydrate(element, html, path, { settings, dark, resolveWiki, urls, signal: controller.signal }).then(() => {
+      if (!controller.signal.aborted && opts.current.language !== settings.language) updateReaderLabels(element, opts.current.language)
+    })
     onReady()
     return () => { controller.abort(); urls.forEach((url) => URL.revokeObjectURL(url)) }
   }, [path, html, settings.remoteImages, dark, reader, resolveWiki, onReady])
+  useEffect(() => {
+    if (reader.current) updateReaderLabels(reader.current, settings.language)
+  }, [reader, settings.language])
   return <>
     <article ref={reader} className={'markdown-body' + (settings.wrapCode ? ' wrap-code' : '') + (settings.lineNumbers ? ' number-code' : '')}
       onClick={(event) => {
@@ -215,16 +232,16 @@ export function Reader({ path, html, dark, reader, resolveWiki, onLink, onReady 
         if (!pre || pre.querySelector('button') || pre.dataset.mermaid) return
         const button = document.createElement('button')
         button.className = 'copy-code'
-        button.textContent = settings.language === 'zh' ? '复制' : 'Copy'
+        button.textContent = tr('reader.copy')
         button.onclick = () => {
           void navigator.clipboard.writeText(pre.querySelector('code')?.textContent ?? '').then(() => {
-            setCopy(settings.language === 'zh' ? '已复制' : 'Copied')
-            setTimeout(() => setCopy(''), 1200)
+            setCopy(true)
+            setTimeout(() => setCopy(false), 1200)
           })
         }
         pre.append(button)
       }} />
-    {copy && <div className="toast" role="status"><Copy size={14}/>{copy}</div>}
+    {copy && <div className="toast" role="status"><Copy size={14}/>{tr('reader.copied')}</div>}
     <Dialog.Root open={!!zoom} onOpenChange={(open) => !open && setZoom(null)}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay"/>
@@ -240,8 +257,8 @@ export function Reader({ path, html, dark, reader, resolveWiki, onLink, onReady 
               link.href = zoom.url!
               link.download = zoom.title
               link.click()
-            }}>{settings.language === 'zh' ? '保存原图' : 'Save original'}</button>}
-            <Dialog.Close className="icon-button" aria-label="Close"><X size={16}/></Dialog.Close>
+            }}>{tr('reader.saveOriginal')}</button>}
+            <Dialog.Close className="icon-button" aria-label={tr('common.close')}><X size={16}/></Dialog.Close>
           </div>
           <div className="zoom-scroll">
             {zoom?.url ? <img src={zoom.url} style={{ width: scale === 1 ? undefined : (scale * 100) + '%' }} alt={zoom.title}/> :
