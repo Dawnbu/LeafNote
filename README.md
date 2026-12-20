@@ -1,48 +1,57 @@
-# LeafNote
+<p align="center">
+  <img src="docs/leafnote-banner.svg" width="100%" alt="LeafNote">
+</p>
 
-**English** · [简体中文](README.zh-CN.md)
+<p align="center">
+  <strong>A Markdown reader that remembers where you left off.</strong><br>
+  Open a folder on your desktop. Read your notes, follow links, and edit in place.
+</p>
 
-**A local-first Markdown reader and editor for the desktop.**
+<p align="center">
+  <a href="https://github.com/Dawnbu/LeafNote/releases/latest"><img src="https://img.shields.io/github/v/release/Dawnbu/LeafNote?style=flat-square&amp;color=26644e&amp;label=release" alt="Latest release"></a>
+  <a href="https://github.com/Dawnbu/LeafNote/actions/workflows/check.yml"><img src="https://img.shields.io/github/actions/workflow/status/Dawnbu/LeafNote/check.yml?branch=main&amp;style=flat-square&amp;label=checks&amp;color=26644e" alt="Build and test status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-b4713e?style=flat-square" alt="MIT license"></a>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/Dawnbu/LeafNote?label=Release)](https://github.com/Dawnbu/LeafNote/releases/latest) [![Build checks](https://github.com/Dawnbu/LeafNote/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Dawnbu/LeafNote/actions/workflows/check.yml)
+<p align="center">
+  <strong><a href="https://github.com/Dawnbu/LeafNote/releases/latest">Download for Windows ↓</a></strong> &nbsp;·&nbsp; <a href="#documentation">Docs</a> &nbsp;·&nbsp; <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
+</p>
 
-[Download for Windows](https://github.com/Dawnbu/LeafNote/releases/latest) · [Features](#features) · [Run from source](#run-from-source) · [Documentation](#documentation) · [Report an issue](https://github.com/Dawnbu/LeafNote/issues/new)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/leafnote-screenshot-dark-en.png">
+  <img src="docs/leafnote-screenshot-en.png" width="100%" alt="LeafNote showing a Markdown guide to message queues, with open files on the left and a linked outline on the right.">
+</picture>
 
-Open project documentation, folders of notes, and individual Markdown files in one window. Browse files on the left, read or edit in the center, and jump between sections using the outline on the right. LeafNote works directly with files on disk, so you can read, search, and edit offline.
+## Quick start
 
-![LeafNote on Windows showing a workspace, a Markdown document with a Mermaid diagram and table, and the document outline.](docs/leafnote-screenshot-en.png)
+1. On Windows x64, open the [latest release](https://github.com/Dawnbu/LeafNote/releases/latest). Under **Assets**, download and run the installer ending in `_x64-setup.exe`.
+2. For English, go to **设置 → 外观与阅读 → 语言 → English**. LeafNote remembers your choice.
+3. Drop a Markdown file or a folder onto the window. Press <kbd>F</kbd> to hide the panels and start reading. Press it again to bring them back.
 
-## Get started
+LeafNote reads `.md` and `.markdown` files right where you keep them. You can read, search, and edit offline without an account or an import step.
 
-1. Download `LeafNote_<version>_x64-setup.exe` from **Assets** on the [latest release](https://github.com/Dawnbu/LeafNote/releases/latest).
-2. Run the installer and open LeafNote. Choose **设置 → 语言 → English** to switch from Simplified Chinese. LeafNote remembers your choice.
-3. Choose **Open folder** to browse a workspace or **Open file** to read a `.md` or `.markdown` file. You can also drag files and folders into the window.
+## Reading with LeafNote
 
-### Supported platforms
+**Follow a reference without losing your place.** Click a link like `[[The outbox pattern#Retries]]` to preview the linked section beside the current page. Open the full note if you want to keep going, or close the preview to return to the outline.
 
-Official installers are available for Windows x64. If Microsoft Edge WebView2 is missing, the installer tries to download the runtime. CI also checks macOS and Linux builds. Native desktop behavior on those platforms still needs testing.
+**Save a spot for later.** Press <kbd>M</kbd> to bookmark a table in chapter three. If you close the file in chapter seven, LeafNote opens it there next time. Click **My bookmark** in the outline to jump back to the table. Each file has one bookmark.
 
-### Updating LeafNote
+**Set the page for day and night.** Open **Aa** to adjust the typeface, size, and line width. Try **Light → Sepia** for brown accents or **Warm paper** for green. Switch to **Dark** and choose a night paper. LeafNote remembers both choices.
 
-In official Windows builds from v0.1.1 onward, choose **Settings → About → Update**. LeafNote checks the latest stable GitHub release, verifies the downloaded package, saves your session and drafts, then installs the update and restarts.
+**Fix a line as you read.** Files open in reading mode. Click a paragraph, then the pencil to start editing near that spot. Work in Live preview, Source, or Split view. Save with <kbd>Ctrl</kbd> + <kbd>S</kbd> and click the pencil again to return to reading.
 
-For v0.1.0 or a local build without an update key, download the installer manually. The updater uses Tauri signatures. The Windows installer does not carry an Authenticode signature.
+<details>
+<summary><strong>Files, Markdown support, and export</strong></summary>
 
-## Features
+- **Workspace** — Open multiple folders alongside individual files. Drag tabs and sidebar sections to reorder them. Revisit favorites and recent files, or close all tabs from **Currently open**.
+- **Rendering** — CommonMark and GitHub Flavored Markdown, tables, footnotes, callouts, Shiki code highlighting, Mermaid diagrams, and LaTeX math rendered by KaTeX.
+- **Local files** — Saving preserves the original encoding and line endings. Autosave and remote images are off by default. Use the file or folder picker to grant access to other local resources.
+- **Export** — Save a copy as Markdown or HTML. On Windows, preview a printout or export a PDF.
 
-| Task | What you can do |
-| --- | --- |
-| Organize files | Open multiple workspaces and individual files, pin favorites, revisit recent documents, rearrange sidebar sections, and restore your previous session. **Currently open** lists your tabs and lets you close them all. |
-| Read Markdown | View CommonMark and GitHub Flavored Markdown with Shiki syntax highlighting, LaTeX math rendered by KaTeX, Mermaid diagrams, tables, footnotes, callouts, and Obsidian-style links. |
-| Navigate | Jump to headings, resume reading, or save one bookmark per document. Preview a linked note in the outline pane with `[[note#heading]]`. Find text in a file or search across workspaces. |
-| Edit | Files open in read-only mode. Click the pencil to edit where you were reading. Click a rendered block to edit its Markdown, or switch to Source or Split view. Click the pencil again to return to reading. Saving preserves encoding and line endings. |
-| Customize and export | Use **Aa** to adjust type size, font, and reading width. Choose a light, dark, or system theme. LeafNote remembers separate day and night paper colors. Export Markdown or HTML, preview a printout, or save a PDF on Windows. |
+</details>
 
-Autosave and remote images are off by default. Use the file or folder picker to grant access to local resources outside your authorized folders. LeafNote does not require a cloud service or upload your documents.
-
-For a warm page with brown accents, open **Aa → Light → Sepia**. For the same paper with green accents, choose **Warm paper**. Both options are also available in Settings.
-
-### Windows shortcuts
+<details>
+<summary><strong>Windows keyboard shortcuts</strong></summary>
 
 | Action | Shortcut |
 | --- | --- |
@@ -55,6 +64,19 @@ For a warm page with brown accents, open **Aa → Light → Sepia**. For the sam
 | Toggle workspace sidebar / outline | `Ctrl+B` / `Ctrl+Shift+B` |
 | Focus mode / outline / bookmark in reading mode | `F` / `T` / `M` |
 | Toggle focus mode / full screen | `Ctrl+Shift+L` / `F11` |
+
+</details>
+
+<details>
+<summary><strong>Windows updates and platform support</strong></summary>
+
+Official installers are available for Windows x64. If Microsoft Edge WebView2 is missing, the installer tries to download it. CI also runs checks on macOS and Linux. Native desktop testing and installers for those platforms are still pending.
+
+In official builds from v0.1.1 onward, choose **Settings → About → Update**. LeafNote checks GitHub for the latest stable release, verifies the Tauri update signature, saves your session and drafts, and restarts after installation.
+
+For v0.1.0 or a local build without an update key, use the [Windows installer](https://github.com/Dawnbu/LeafNote/releases/latest). The installer does not carry a Windows Authenticode signature.
+
+</details>
 
 ## Run from source
 
@@ -69,7 +91,8 @@ pnpm tauri dev
 
 Use `pnpm tauri dev` for desktop development with filesystem access and native dialogs. For browser-only UI work, run `pnpm dev`.
 
-### Test and package
+<details>
+<summary><strong>Tests, packaging, and project layout</strong></summary>
 
 ```bash
 pnpm test
@@ -81,7 +104,7 @@ pnpm tauri build --ci
 
 On Windows, the NSIS installer is written to `src-tauri/target/release/bundle/nsis/`.
 
-### Project layout
+**Project layout**
 
 | Path | Contents |
 | --- | --- |
@@ -89,14 +112,16 @@ On Windows, the NSIS installer is written to `src-tauri/target/release/bundle/ns
 | [`src-tauri/`](src-tauri/) | Tauri 2 and Rust file access, file watching, search, OS integration, and printing |
 | [`tests/`](tests/) | Rendering tests, browser tests, and Windows desktop regression tests |
 
+</details>
+
 ## Documentation
 
 [Architecture](docs/Overview.md) · [Application flows](docs/Flow.md) · [Development log](docs/Dev-Log.md) · [Testing and verification](docs/QA.md) · [Windows releases](docs/Release.md)
 
-## Feedback and contributions
+### Feedback and contributions
 
 To [report an issue](https://github.com/Dawnbu/LeafNote/issues/new), include your LeafNote version, operating system, steps to reproduce, and a small Markdown example you can share. To contribute, branch from `main`, run the relevant tests, and open a pull request targeting `main`.
 
-## License
+### License
 
 LeafNote is available under the [MIT License](LICENSE). Third-party dependencies retain their own licenses.
