@@ -1,22 +1,79 @@
 import { useTranslation } from './i18n/useTranslation'
 import { languages, locales, resolveLanguage } from './i18n'
 import { useEffect, useState } from 'react'
+import { Popover } from 'radix-ui'
+import { Monitor, Moon, Sun, X } from 'lucide-react'
 import { desktop, native } from './desktop'
-import { defaults, update, useApp, validateSettings, type Settings } from './state'
+import { darkPapers, defaults, lightPapers, update, useApp, validateSettings, type Settings } from './state'
 import { Modal } from './ui'
 import type { Command } from './search'
 import { releasesUrl, updateInfo, type useUpdater } from './updater'
 
 type Updater = ReturnType<typeof useUpdater>
 
-export function SettingsPanel({ close, commands, report, updater }: {
+const change = <K extends keyof Settings,>(key: K, value: Settings[K]) =>
+  update((s) => ({ settings: validateSettings({ ...s.settings, [key]: value }) }))
+
+function PaperPicker({ dark }: { dark: boolean }) {
+  const tr = useTranslation()
+  const key = dark ? 'darkPaper' : 'lightPaper'
+  const selected = useApp(s => s.settings[key])
+  return <fieldset className="paper-picker">
+    <legend>{tr(dark ? 'paper.dark' : 'paper.light')}</legend>
+    <div>{(dark ? darkPapers : lightPapers).map(paper =>
+      <button key={paper} aria-pressed={selected === paper} onClick={() => change(key, paper)}>
+        <span data-paper={paper} aria-hidden="true">Aa</span>{tr(`paper.${paper}`)}
+      </button>)}</div>
+    <p>{tr('paper.hint')}</p>
+  </fieldset>
+}
+
+export function Appearance({ dark }: { dark: boolean }) {
+  const tr = useTranslation()
+  const { fontSize, fontFamily, theme, layout } = useApp(s => s.settings)
+  const serif = '"Noto Serif SC", "STZhongsong", "Songti SC", serif'
+  return <Popover.Root>
+    <Popover.Trigger className="icon-button appearance-trigger" aria-label={tr('reader.appearance')} title={tr('reader.appearance')}>Aa</Popover.Trigger>
+    <Popover.Portal>
+      <Popover.Content className="appearance menu" align="end" sideOffset={8} collisionPadding={12} aria-label={tr('reader.appearance')}>
+        <div className="appearance-row"><strong>{tr('reader.appearance')}</strong>
+          <Popover.Close className="icon-button" aria-label={tr('common.close')}><X size={17}/></Popover.Close></div>
+        <div className="appearance-row">{tr('settings.fontSize')}
+          <div className="switches">
+            <button disabled={fontSize <= 12} aria-label={tr('reader.decrease')} onClick={() => change('fontSize', fontSize - 1)}>−</button>
+            <output>{fontSize}</output>
+            <button disabled={fontSize >= 28} aria-label={tr('reader.increase')} onClick={() => change('fontSize', fontSize + 1)}>+</button>
+          </div>
+        </div>
+        <div className="appearance-row">{tr('settings.fontFamily')}
+          <div className="switches">
+            <button aria-pressed={!fontFamily} onClick={() => change('fontFamily', '')}>{tr('reader.sans')}</button>
+            <button style={{ fontFamily: serif }} aria-pressed={fontFamily === serif} onClick={() => change('fontFamily', serif)}>{tr('reader.serif')}</button>
+          </div>
+        </div>
+        <div className="switches layout-picker" role="group" aria-label={tr('reader.layout')}>
+          {(['standard', 'wide', 'full'] as const).map(value =>
+            <button key={value} aria-pressed={layout === value} onClick={() => change('layout', value)}>{tr(`layout.${value}`)}</button>)}
+        </div>
+        <div className="switches" role="group" aria-label={tr('settings.theme')}>
+          {([['system', Monitor], ['light', Sun], ['dark', Moon]] as const).map(([value, Icon]) =>
+            <button key={value} aria-pressed={theme === value} onClick={() => change('theme', value)}>
+              <Icon size={15}/>{tr(`theme.${value}`)}
+            </button>)}
+        </div>
+        <PaperPicker dark={dark}/>
+      </Popover.Content>
+    </Popover.Portal>
+  </Popover.Root>
+}
+
+export function SettingsPanel({ close, commands, report, updater, dark }: {
+  dark: boolean
   close: () => void; commands: Command[]; report: (message: unknown) => void; updater: Updater
 }) {
   const tr = useTranslation()
   const settings = useApp((s) => s.settings)
   const [section, setSection] = useState('appearance')
-  const change = <K extends keyof Settings,>(key: K, value: Settings[K]) =>
-    update((s) => ({ settings: validateSettings({ ...s.settings, [key]: value }) }))
   const select = <K extends keyof Settings,>(label: string, key: K, options: [string, string][]) =>
     <label className="setting-row"><span>{label}</span><select value={String(settings[key])}
       onChange={(event) => change(key, event.target.value as Settings[K])}>
@@ -45,7 +102,8 @@ export function SettingsPanel({ close, commands, report, updater }: {
             </select>
           </label>
           {select(tr('settings.theme'), 'theme', [['system', tr('theme.system')], ['light', tr('theme.light')],
-            ['dark', tr('theme.dark')], ['paper', tr('theme.paper')]])}
+            ['dark', tr('theme.dark')]])}
+          <PaperPicker dark={dark}/>
           {select(tr('settings.layout'), 'layout', [['standard', tr('layout.standard')], ['wide', tr('layout.wide')], ['full', tr('layout.full')]])}
           {range(tr('settings.fontSize'), 'fontSize', 12, 28)}
           {range(tr('settings.lineHeight'), 'lineHeight', 1.3, 2.5, .05)}
@@ -54,7 +112,7 @@ export function SettingsPanel({ close, commands, report, updater }: {
           {text(tr('settings.fontFamily'), 'fontFamily')}
           {text(tr('settings.codeFont'), 'codeFont')}
           <label className="setting-row"><span>{tr('settings.accent')}</span>
-            <input type="color" value={settings.accent || '#6486a6'} onChange={(e) => change('accent', e.target.value)}/>
+            <input type="color" value={settings.accent || (dark ? '#8cd1ad' : settings.lightPaper === 'sepia' ? '#a24f2f' : '#21634d')} onChange={(e) => change('accent', e.target.value)}/>
             <button onClick={() => change('accent', '')}>{tr('settings.reset')}</button></label>
           <label className="setting-field">{tr('settings.css')}<textarea defaultValue={settings.css}
             placeholder="h1 { letter-spacing: -0.02em; }" rows={4} onBlur={(e) => change('css', e.target.value)}/></label>

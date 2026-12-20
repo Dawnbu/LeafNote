@@ -1,14 +1,17 @@
 import { useTranslation } from './i18n/useTranslation'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { ChevronRight, FileText, Folder, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Search, Settings2 } from 'lucide-react'
+import { ChevronRight, History, Star, FileSymlink, FileText, Folder, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Search, Settings2 } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import { inside, native, type Entry, type Opened } from './desktop'
 import { update, useApp } from './state'
 import { Menu, type MenuItem } from './ui'
 import { isSidebarSection, moveSidebarSection, type SidebarSection } from './sidebar-order'
 
+const rowHeight = 35
+
 type Row = Opened & { depth: number; root?: boolean }
-export const Sidebar = memo(function Sidebar({ pick, settings, search, open, closeAll, items, changed }: {
+export const Sidebar = memo(function Sidebar({ pick, settings, search, open, closeAll, items, changed, children }: {
+  children: React.ReactNode
   pick: (directory: boolean) => void; settings: () => void; search: () => void
   closeAll: () => void
   open: (path: string) => void; items: (item: Opened, root?: boolean) => MenuItem[]
@@ -21,6 +24,7 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
   const expanded = useApp((s) => s.expanded)
   const ignored = useApp((s) => s.settings.ignored)
   const sort = useApp((s) => s.settings.sort)
+  const recent = useApp(s => s.recent).filter(item => !item.directory)
   const favorites = useApp((s) => s.favorites)
   const order = useApp((s) => s.sidebarOrder)
   const [loaded, setLoaded] = useState<Record<string, Entry[]>>({})
@@ -83,8 +87,8 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     const tree = treeRef.current
     const index = rows.findIndex((row) => row.path === current)
     if (!el || !tree || index < 0) return
-    const top = tree.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + index * 30
-    if (top < el.scrollTop || top + 30 > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
+    const top = tree.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + index * rowHeight
+    if (top < el.scrollTop || top + rowHeight > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, top - el.clientHeight / 3)
   }, [current, rows])
   const toggle = (path: string) => update((s) => ({ expanded: s.expanded.includes(path) ?
     s.expanded.filter((p) => p !== path) : [...s.expanded, path] }))
@@ -95,7 +99,7 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     return <ContextMenu.Root key={row.path}>
       <ContextMenu.Trigger asChild>
         <button className={'tree-row' + (row.path === current ? ' selected' : '')}
-          style={{ paddingLeft: 8 + row.depth * 15 }} title={error || row.path}
+          style={{ paddingLeft: 8 + row.depth * 15, height: rowHeight }} title={error || row.path}
           aria-current={row.path === current || undefined} aria-expanded={row.directory ? openFolder : undefined}
           onClick={() => row.directory ? toggle(row.path) : open(row.path)}>
           {row.directory && <ChevronRight className={openFolder ? 'chevron expanded' : 'chevron'} size={12}/>}
@@ -110,9 +114,10 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     </ContextMenu.Root>
   }
   const asRows = (list: Opened[]) => list.map((item) => itemRow({ ...item, depth: 0 }))
-  const from = rows.length < 180 ? 0 : Math.min(rows.length, Math.max(0, Math.floor((scroll.top - scroll.tree) / 30) - 12))
-  const to = rows.length < 180 ? rows.length : Math.min(rows.length, from + Math.ceil(scroll.height / 30) + 28)
+  const from = rows.length < 180 ? 0 : Math.min(rows.length, Math.max(0, Math.floor((scroll.top - scroll.tree) / rowHeight) - 12))
+  const to = rows.length < 180 ? rows.length : Math.min(rows.length, from + Math.ceil(scroll.height / rowHeight) + 28)
   const labels = {
+    recent: tr('sidebar.recent'),
     workspace: tr('sidebar.workspace'), external: tr('sidebar.external'),
     favorites: tr('sidebar.favorites'), open: tr('sidebar.current'),
   }
@@ -164,7 +169,7 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     if (dragging) frame = requestAnimationFrame(scroll)
     return () => cancelAnimationFrame(frame)
   }, [dragging])
-  const [collapsed, setCollapsed] = useState<Partial<Record<SidebarSection, boolean>>>({ favorites: true })
+  const [collapsed, setCollapsed] = useState<Partial<Record<SidebarSection, boolean>>>({ favorites: true, recent: true, external: true })
   const workspaceActions = <>
     <button className="icon-button" onClick={() => pick(true)} title={tr('folder.open')} aria-label={tr('folder.open')}><FolderPlus size={17}/></button>
     <Menu label={tr('sidebar.actions')} items={[
@@ -175,8 +180,9 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     ]}><MoreHorizontal size={17}/></Menu>
   </>
   const content = {
+    recent: recent.length ? asRows(recent) : <p>{tr('sidebar.noRecent')}</p>,
     workspace: <>
-      <div className="tree" ref={treeRef} style={{ paddingTop: from * 30, paddingBottom: (rows.length - to) * 30 }}>
+      <div className="tree" ref={treeRef} style={{ paddingTop: from * rowHeight, paddingBottom: (rows.length - to) * rowHeight }}>
         {rows.slice(from, to).map(itemRow)}
       </div>
       {!roots.length && <button className="rail-add" onClick={() => pick(true)}>{tr('folder.open')}</button>}
@@ -186,6 +192,7 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
     open: tabs.length ? asRows(tabs.map((tab) => ({ ...tab, directory: false }))) : <p>{tr('sidebar.noOpen')}</p>,
   }
   return <aside className="sidebar" aria-label={tr('sidebar.workspace')}>
+    {children}
     <button className="file-search" onClick={search}><Search size={15}/><span>{tr('sidebar.find')}</span><kbd>Ctrl+P</kbd></button>
     <div className="rail-scroll" ref={scrollRef}>
       {order.map((section, index) => <section className="rail-group sidebar-section" data-sidebar-section={section}
@@ -194,6 +201,9 @@ export const Sidebar = memo(function Sidebar({ pick, settings, search, open, clo
           <button className="sidebar-section-title" aria-expanded={!collapsed[section]}
             onClick={() => setCollapsed((old) => ({ ...old, [section]: !old[section] }))}>
             <ChevronRight size={12} className={collapsed[section] ? 'chevron' : 'chevron expanded'}/>
+            {section === 'recent' && <History size={15}/>}
+            {section === 'favorites' && <Star size={15}/>}
+            {section === 'external' && <FileSymlink size={15}/>}
             {labels[section]}
           </button>
           {section === 'workspace' && workspaceActions}

@@ -9,7 +9,7 @@ The three-pane layout follows the [original design reference](leafnote-design.pn
 | Component | Responsibilities |
 | --- | --- |
 | App, Sidebar, and DocumentView | Workspaces, tabs, reading modes, layout, the document outline, and context menus |
-| Zustand session store | Workspaces, open documents, tabs, theme, favorites, and reading positions |
+| Zustand session store | Workspaces, open documents, tabs, day and night paper colors, favorites, bookmarks, and reading positions |
 | Markdown worker | Parse and sanitize Markdown with unified, generate HTML, source positions, and heading anchors together, cache results, and load syntax highlighting on demand |
 | Reader | Resolve links, load authorized images and embeds relative to the document, and render Mermaid diagrams as they approach the viewport |
 | Editor | Provide CodeMirror 6 editing, search and replace, live preview, source and split views, and line-ending preservation |
@@ -26,7 +26,7 @@ The three-pane layout follows the [original design reference](leafnote-design.pn
 
 LeafNote keeps two independently versioned files in the application data directory.
 
-- `session.json` stores settings, open tabs, expanded folders, reading positions, and drafts.
+- `session.json` stores settings, open tabs, expanded folders, reading positions, bookmarks, and drafts.
 - `grants.json` records the paths authorized by the native file picker, drag and drop, or startup arguments. Rust checks these grants when the interface requests a read or write.
 
 See [Application flows](Flow.md) for the steps behind opening, reading, and saving a document.

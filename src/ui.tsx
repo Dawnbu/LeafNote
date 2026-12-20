@@ -23,11 +23,11 @@ export function Modal({ open, close, title, children, className = '' }: {
   </Dialog.Root>
 }
 export type MenuItem = { text: string; run: () => void; disabled?: boolean; danger?: boolean }
-export function Menu({ label, children, items, labelVisible = false }: {
-  label: string; children: ReactNode; items: MenuItem[]; labelVisible?: boolean
+export function Menu({ label, children, items }: {
+  label: string; children: ReactNode; items: MenuItem[]
 }) {
   return <DropdownMenu.Root>
-    <DropdownMenu.Trigger className={labelVisible ? 'tool-button' : 'icon-button'} title={label} aria-label={label}>{children}</DropdownMenu.Trigger>
+    <DropdownMenu.Trigger className="icon-button" title={label} aria-label={label}>{children}</DropdownMenu.Trigger>
     <DropdownMenu.Portal>
       <DropdownMenu.Content className="menu" sideOffset={5} align="end">
         {items.map((item) => <DropdownMenu.Item key={item.text} disabled={item.disabled}

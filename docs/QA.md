@@ -8,7 +8,7 @@ See [Run from source](../README.md#run-from-source) for prerequisites and setup.
 | --- | --- |
 | Markdown extensions, script filtering, Chinese heading anchors, source positions, mixed line endings, and sidebar order | `pnpm test` |
 | Access grants, UTF-16 BOM handling, encoding preservation, and conflicting writes | `cargo test --locked --manifest-path src-tauri/Cargo.toml` |
-| Settings, language, sidebars, command palette, tab reordering, and responsive outline navigation | `pnpm test:e2e` |
+| Day and night paper, language, sidebars, command palette, tab reordering, bookmarks, linked note previews, and responsive outline navigation | `pnpm test:e2e` |
 | Windows WebView2 with local workspaces, external files, Markdown rendering, search, images, cross-folder links, conflicts, saving, and session recovery | `node tests/desktop.mjs` |
 | Windows installer | `pnpm tauri build --ci` |
 

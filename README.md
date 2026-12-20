@@ -32,13 +32,15 @@ For v0.1.0 or a local build without an update key, download the installer manual
 
 | Task | What you can do |
 | --- | --- |
-| Organize files | Open multiple workspaces and individual files, bookmark favorites, rearrange sidebar sections, and restore your previous session. **Currently open** lists your tabs and lets you close them all. |
+| Organize files | Open multiple workspaces and individual files, pin favorites, revisit recent documents, rearrange sidebar sections, and restore your previous session. **Currently open** lists your tabs and lets you close them all. |
 | Read Markdown | View CommonMark and GitHub Flavored Markdown with Shiki syntax highlighting, LaTeX math rendered by KaTeX, Mermaid diagrams, tables, footnotes, callouts, and Obsidian-style links. |
-| Navigate | Jump to a heading in the collapsible outline, resume your reading position, find text in a document, open a file by name, or search across workspaces. |
+| Navigate | Jump to headings, resume reading, or save one bookmark per document. Preview a linked note in the outline pane with `[[note#heading]]`. Find text in a file or search across workspaces. |
 | Edit | Files open in read-only mode. Click the pencil to edit where you were reading. Click a rendered block to edit its Markdown, or switch to Source or Split view. Click the pencil again to return to reading. Saving preserves encoding and line endings. |
-| Customize and export | Choose Standard, Wide, Full width, or focus mode. Switch between light, dark, and paper themes. Export Markdown or HTML, preview a printout, or save a PDF on Windows. |
+| Customize and export | Use **Aa** to adjust type size, font, and reading width. Choose a light, dark, or system theme. LeafNote remembers separate day and night paper colors. Export Markdown or HTML, preview a printout, or save a PDF on Windows. |
 
 Autosave and remote images are off by default. Use the file or folder picker to grant access to local resources outside your authorized folders. LeafNote does not require a cloud service or upload your documents.
+
+For a warm page with brown accents, open **Aa → Light → Sepia**. For the same paper with green accents, choose **Warm paper**. Both options are also available in Settings.
 
 ### Windows shortcuts
 
@@ -51,6 +53,7 @@ Autosave and remote images are off by default. Use the file or folder picker to 
 | Move a sidebar section | Focus its drag handle and press `Alt+↑` / `Alt+↓` |
 | Save / close tab | `Ctrl+S` / `Ctrl+W` |
 | Toggle workspace sidebar / outline | `Ctrl+B` / `Ctrl+Shift+B` |
+| Focus mode / outline / bookmark in reading mode | `F` / `T` / `M` |
 | Toggle focus mode / full screen | `Ctrl+Shift+L` / `F11` |
 
 ## Run from source

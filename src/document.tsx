@@ -1,26 +1,43 @@
 import { useTranslation } from './i18n/useTranslation'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, Pencil, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, BookOpen, ChevronRight, Code2, Columns2, MoreHorizontal, Pencil, X } from 'lucide-react'
 import { Reader, findAnchor, type WikiResolver } from './markdown/reader'
+import { basename, native } from './desktop'
+import { render } from './markdown/client'
 import type { Rendered } from './markdown/engine'
 import { outlineTree, searchRanges, sourceNode, type Branch } from './navigation'
-import { changeDraft, state, update, useApp, type Document, type Mode } from './state'
+import { changeDraft, state, update, useApp, type Document, type Mode, type Position } from './state'
 import { Menu, type MenuItem } from './ui'
 
 const Editor = lazy(() => import('./editor'))
-export interface Location { path: string; anchor?: string; line?: number; column?: number; editorTop?: number; top?: number }
+export interface Location { path: string; anchor?: string; line?: number; column?: number; editorTop?: number; top?: number; offset?: number }
 
-export function DocumentView({ doc, rendered, renderedSource, dark, target, scroller, find, setFind, resolveWiki, onLink, nav, onPosition, saving, extras, mode, setMode, toggleEdit, locked, hideTools }: {
+export function DocumentTools({ mode, toggleEdit, locked, extras }: {
+  mode: Mode; toggleEdit: () => void; locked: boolean; extras: MenuItem[]
+}) {
+  const tr = useTranslation()
+  const editLabel = mode === 'read' ? tr('editor.edit') : tr('editor.read')
+  return <div className="document-tools">
+    <button className={'icon-button' + (mode !== 'read' ? ' selected' : '')} aria-label={editLabel} title={editLabel}
+      aria-pressed={mode !== 'read'} disabled={locked} onMouseDown={(event) => {
+        if (mode === 'read') event.preventDefault()
+      }} onClick={toggleEdit}><Pencil size={16}/></button>
+    <Menu label={tr('reader.actions')} items={extras}><MoreHorizontal size={19}/></Menu>
+  </div>
+}
+
+export function DocumentView({ doc, rendered, renderedSource, dark, target, scroller, find, setFind, resolveWiki, onLink, nav, onPosition, saving, mode, setMode, locked, hideTools }: {
   scroller: React.RefObject<HTMLDivElement | null>
   doc: Document; rendered: Rendered | null; renderedSource?: string; dark: boolean; target: Location | null; find: boolean; setFind: (value: boolean) => void
   resolveWiki: WikiResolver; onLink: (href: string, source: string) => void; nav: (where: Location) => void
-  onPosition: (heading: string, progress: number) => void; saving: () => void; extras: MenuItem[]
-  mode: Mode; setMode: (mode: Mode) => void; toggleEdit: () => void; locked: boolean; hideTools: boolean
+  onPosition: (heading: string, progress: number) => void; saving: () => void
+  mode: Mode; setMode: (mode: Mode) => void; locked: boolean; hideTools: boolean
 }) {
   const tr = useTranslation()
   const settings = useApp((s) => s.settings)
   const root = useRef<HTMLElement>(null)
   const restored = useRef('')
+  const lastJump = useRef<Location | null>(null)
   const endHeading = useRef('')
   const [query, setQuery] = useState('')
   const [matches, setMatches] = useState<Range[]>([])
@@ -95,18 +112,19 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
   useEffect(() => {
     const article = root.current
     const scroll = scroller.current
-    if (!target || target.path !== doc.path || !article || !scroll) return
+    if (!target || target.path !== doc.path || !rendered || !article || !scroll || !ready || lastJump.current === target) return
+    lastJump.current = target
     const node = target.anchor ? findAnchor(article, target.anchor) : target.line ? sourceNode(article, target.line) : null
     endHeading.current = ''
-    if (node) {
-      const top = scroll.scrollTop + node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20
+    if (node && target.top !== 0) {
+      const top = scroll.scrollTop + node.getBoundingClientRect().top - scroll.getBoundingClientRect().top + (target.offset ?? -20)
       const span = scroll.scrollHeight - scroll.clientHeight
       if (target.anchor && (span <= 1 || top >= span - 1)) endHeading.current = node.id
       scroll.scrollTo({ top,
         behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
       if (span - scroll.scrollTop <= 1) measure()
     } else if (target.top != null || !target.anchor) scroll.scrollTo({ top: target.top ?? 0 })
-  }, [target, doc.path, ready, mode])
+  }, [target, doc.path, ready, mode, rendered])
 
   useEffect(() => {
     setMatches(find && root.current ? searchRanges(root.current, query) : [])
@@ -125,33 +143,12 @@ export function DocumentView({ doc, rendered, renderedSource, dark, target, scro
     const scroll = scroller.current
     scroll.scrollTop += matches[next].getBoundingClientRect().top - scroll.getBoundingClientRect().top - 85
   }
-  const workspace = state().roots.filter((row) => doc.path.startsWith(row.path + (row.path.includes('\\') ? '\\' : '/')))
-    .sort((a, b) => b.path.length - a.path.length)[0]
-  const segments = workspace ? [workspace.title, ...doc.path.slice(workspace.path.length).split(/[/\\]/).filter(Boolean)] :
-    [tr('sidebar.external'), doc.title]
   const modes = [{ value: 'live', icon: BookOpen, label: tr('editor.live') },
     { value: 'source', icon: Code2, label: tr('editor.source') }, { value: 'split', icon: Columns2, label: tr('editor.split') }] as const
-  const editLabel = mode === 'read' ? tr('editor.edit') : tr('editor.read')
   return <>
-    {!hideTools && <div className="document-tools">
-      <div className="breadcrumbs" title={doc.path}>{segments.map((item, i) =>
-        <span key={i}>{i > 0 && <i>/</i>}{item}</span>)}</div>
-      {mode !== 'read' && <div className="mode-switch" aria-label={tr('editor.view')}>
-        {modes.map(({ value, icon: Icon, label }) => <button className={'tool-button' + (mode === value ? ' selected' : '')}
-          key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
-      </div>}
-      <button className={'icon-button' + (mode !== 'read' ? ' selected' : '')} aria-label={editLabel} title={editLabel}
-        aria-pressed={mode !== 'read'} disabled={locked} onMouseDown={(event) => {
-          if (mode === 'read') event.preventDefault()
-        }} onClick={toggleEdit}><Pencil size={16}/></button>
-      <Menu label={tr('reader.layout')} labelVisible items={[
-        { text: tr('layout.standard'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'standard' } })) },
-        { text: tr('layout.wide'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'wide' } })) },
-        { text: tr('layout.full'), run: () => update((s) => ({ settings: { ...s.settings, layout: 'full' } })) },
-        ...extras.slice(0, 1),
-      ]}>{settings.layout === 'wide' ? tr('layout.wide') : settings.layout === 'full' ? tr('layout.full') : tr('layout.standard')}
-        <ChevronRight className="chevron expanded" size={12}/></Menu>
-      <Menu label={tr('reader.actions')} items={extras}><MoreHorizontal size={19}/></Menu>
+    {!hideTools && mode !== 'read' && <div className="mode-switch" aria-label={tr('editor.view')}>
+      {modes.map(({ value, icon: Icon, label }) => <button className={'tool-button' + (mode === value ? ' selected' : '')}
+        key={value} aria-pressed={mode === value} title={label} onClick={() => setMode(value)}><Icon size={15}/><span>{label}</span></button>)}
     </div>}
     {find && readerVisible && <div className="find-bar">
       <input autoFocus aria-label={tr('search.find')} value={query}
@@ -190,8 +187,9 @@ function outlineTitle(title: string) {
   return suffix ? <>{title.slice(0, -suffix.length)}<span>{suffix}</span></> : title
 }
 
-export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump }: {
+export function Outline({ rendered, active, progress, collapsed, setCollapsed, jump, saved, bookmarked, restore }: {
   rendered: Rendered | null; active: string; progress: number; collapsed: string[]
+  saved?: Position; bookmarked: boolean; restore: (pos: Position) => void
   setCollapsed: (id: string) => void; jump: (id: string) => void
 }) {
   const tr = useTranslation()
@@ -218,9 +216,56 @@ export function Outline({ rendered, active, progress, collapsed, setCollapsed, j
     <header className="rail-head"><strong>{tr('outline.title')}</strong></header>
     <div className="outline-scroll" ref={scroll}>
       {rendered?.headings.length ? rows(outlineTree(rendered.headings)) : <p>{tr('outline.empty')}</p>}
+      {saved && <button className="resume" onClick={() => restore(saved)}>
+        <Bookmark size={17} fill="currentColor"/>
+        <span>{tr(bookmarked ? 'reader.bookmark' : 'reader.resume')}</span>
+        <strong>{rendered?.headings.find(h => h.id === saved.heading)?.title ?? tr('reader.start')}</strong>
+      </button>}
     </div>
     <footer className="progress-box"><span>{tr('outline.progress')} · {progress}%</span>
       <progress aria-label={tr('outline.progress')} max="100" value={progress}/>
     </footer>
+  </aside>
+}
+
+export function RelatedNote({ location, close, open }: {
+  location: Location; close: () => void; open: () => void
+}) {
+  const tr = useTranslation()
+  const [preview, setPreview] = useState<{ title: string; paragraphs: string[] } | null>(null)
+  const { path, anchor } = location
+  useEffect(() => {
+    let cancelled = false
+    async function load() {
+      const text = state().docs[path]?.draft ?? (await native.read(path)).text
+      if (cancelled) return
+      const result = await render(text, false)
+      if (cancelled) return
+      const template = document.createElement('template')
+      template.innerHTML = result.html
+      const start = anchor && findAnchor(template.content, anchor)
+      const paragraphs: string[] = []
+      for (const node of template.content.querySelectorAll('p, li')) {
+        if (start && !(start.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+        if (node.parentElement?.closest('li')) continue
+        if (node.textContent) paragraphs.push(node.textContent.slice(0, 500))
+        if (paragraphs.length === 5) break
+      }
+      setPreview({ title: (start && start.textContent) || result.headings[0]?.title || basename(path), paragraphs })
+    }
+    void load().catch(() => {
+      if (!cancelled) setPreview({ title: basename(path), paragraphs: [tr('reader.formatError')] })
+    })
+    return () => { cancelled = true }
+  }, [path, anchor, tr])
+  return <aside className="outline related" aria-label={tr('reader.related')}>
+    <header className="rail-head"><strong>{tr('reader.related')}</strong>
+      <button className="icon-button" aria-label={tr('common.close')} onClick={close}><X size={16}/></button>
+    </header>
+    <div className="outline-scroll">
+      <h3>{preview?.title ?? tr('file.opening')}</h3>
+      {preview?.paragraphs.map((text, index) => <p key={index}>{text}</p>)}
+      <button className="tool-button" onClick={open}>{tr('reader.openFull')}<ChevronRight size={14}/></button>
+    </div>
   </aside>
 }

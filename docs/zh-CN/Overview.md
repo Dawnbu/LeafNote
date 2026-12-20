@@ -9,7 +9,7 @@ LeafNote 基于 Tauri 2 构建。React 在 WebView 中管理界面，Rust 管理
 | 区域 | 职责 |
 |---|---|
 | App / Sidebar / DocumentView | 工作空间、标签页、阅读模式、布局、大纲和上下文操作 |
-| Zustand 会话 | 独立维护工作空间、文档、标签、主题、收藏及阅读位置 |
+| Zustand 会话 | 独立维护工作空间、文档、标签、主题、日夜纸色、收藏、书签及阅读位置 |
 | Markdown Worker | unified 解析与清理，统一生成正文、源位置与标题锚点，提供缓存和延迟高亮 |
 | Reader | 按文档路径加载已授权图片和嵌入、处理链接、按可见区域渲染 Mermaid |
 | Editor | CodeMirror 6，搜索替换、实时预览、源码编辑、分屏预览和换行保留 |

@@ -1,21 +1,21 @@
 import { useTranslation } from './i18n/useTranslation'
 import { locales, translateError } from './i18n'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react'
-import { ArrowLeft, ArrowRight, FilePlus2, FileText, FolderOpen, Leaf, Menu as MenuIcon, PanelLeft, PanelRight, Pin, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react'
+import { ArrowLeft, ArrowRight, Bookmark, Minimize, Scan, Search, Settings2, Star, FilePlus2, FolderOpen, Leaf, Menu as MenuIcon, PanelLeft, PanelRight, Pin, X } from 'lucide-react'
 import { ContextMenu } from 'radix-ui'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isMac } from './platform'
 import { basename, desktop, inside, join, native, parent, type Hit, type Opened } from './desktop'
-import { DocumentView, Outline, type Location } from './document'
+import { DocumentTools, DocumentView, Outline, RelatedNote, type Location } from './document'
 import { readingPosition } from './navigation'
 import { Sidebar } from './sidebar'
 import { useTabReorder } from './tab-reorder'
 import { SearchPanel, type Command } from './search'
-import { SettingsPanel } from './settings'
+import { Appearance, SettingsPanel } from './settings'
 import { useUpdater } from './updater'
 import { Menu, Modal, type MenuItem } from './ui'
 import { accept, activate, close, dirty, discardDraft, flush, initialize, loadDocument, loadError, openDocument, reload,
-  rewritePaths, save, setDocumentMode, state, update, useApp, waitForSave, type Mode } from './state'
+  rewritePaths, save, toggleFavorite, setDocumentMode, state, update, useApp, waitForSave, type Mode, type Position } from './state'
 import { render } from './markdown/client'
 import type { Rendered } from './markdown/engine'
 import { findAnchor, hydrate, linkParts, remote } from './markdown/reader'
@@ -47,6 +47,19 @@ export default function App() {
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark)
   const [immersive, setImmersive] = useState(false)
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 1050px)').matches)
+  const [drawer, setDrawer] = useState(false)
+  const showLeft = compact ? drawer : leftOpen
+  function toggleSidebar() {
+    if (compact) setDrawer(value => !value)
+    else update({ leftOpen: !leftOpen })
+  }
+  useEffect(() => {
+    const media = matchMedia('(max-width: 1050px)')
+    const resize = () => { setCompact(media.matches); setDrawer(false) }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const [changed, setChanged] = useState(0)
   const [rendered, setRendered] = useState<{ path: string; source: string; value: Rendered } | null>(null)
   const [failure, setFailure] = useState('')
@@ -59,10 +72,35 @@ export default function App() {
   const [target, setTarget] = useState<Location | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({ heading: '', progress: 0 })
+  const favorite = useApp(s => s.favorites.some(row => row.path === s.active))
+  const bookmark = useApp(s => s.active ? s.bookmarks[s.active] : undefined)
+  const [resume, setResume] = useState<Position>()
+  const [related, setRelated] = useState<Location | null>(null)
+  const marked = useApp(s => {
+    if (!s.active) return false
+    const mark = s.bookmarks[s.active]
+    const current = s.positions[s.active]
+    return !!mark && current?.heading === mark.heading && Math.abs(mark.top - current.top) < 40
+  })
+  function toggleBookmark() {
+    if (!active || !doc) return
+    const bookmarks = { ...state().bookmarks }
+    if (marked) delete bookmarks[active]
+    else bookmarks[active] = state().positions[active] ?? { heading: position.heading, top: 0, offset: 0 }
+    update({ bookmarks })
+    if (!marked) report(tr('reader.marked'))
+  }
+  function toggleOutline() {
+    if (related) setRelated(null)
+    else update({ rightOpen: !rightOpen })
+  }
   const [folds, setFolds] = useState<string[]>([])
   const [printing, setPrinting] = useState(false)
   const history = useRef<{ entries: Location[]; index: number }>({ entries: [], index: -1 })
   const reorder = useTabReorder(selectTab)
+  useLayoutEffect(() => {
+    reorder.bar.current?.querySelector('.tab.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [active, immersive, showLeft])
   const current = useRef({ report: (_e: unknown) => {}, closeTabs: async (_paths: string[]) => true,
     incoming: async () => {}, folder: () => {} })
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -170,10 +208,11 @@ export default function App() {
       window.removeEventListener('leafnote-authorize-folder', authorize)
     }
   }, [])
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : settings.theme === 'paper' ? 'paper' : 'light'
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    document.documentElement.dataset.paper = dark ? settings.darkPaper : settings.lightPaper
     document.documentElement.lang = locales[settings.language].tag
-  }, [dark, settings.theme, settings.language])
+  }, [dark, settings.lightPaper, settings.darkPaper, settings.language])
   useEffect(() => {
     const sheet = new CSSStyleSheet()
     const css = settings.css
@@ -191,6 +230,8 @@ export default function App() {
   }, [expanded, tabs, ready, roots, report])
   useEffect(() => {
     setFileError(''); setFailure(''); setFolds([])
+    setRelated(null)
+    setResume(active ? state().positions[active] : undefined)
     setPosition({ heading: '', progress: 0 })
   }, [active])
   useEffect(() => {
@@ -286,6 +327,10 @@ export default function App() {
     const { file, anchor, wiki } = linkParts(href)
     try {
       const path = file ? wiki ? await resolveWiki(file, source) : await native.resolve(source, file) : source
+      if (wiki && file && path !== active && mode === 'read' && !immersive) {
+        if (state().active === active) setRelated({ path, anchor })
+        return
+      }
       await navigate({ path, anchor })
     } catch (reason) {
       if (reason === 'ambiguous-wiki') { setModal('files'); report('ambiguous-wiki'); return }
@@ -341,7 +386,8 @@ export default function App() {
       if (affected.some((p) => dirty(state().docs[p])) && !await closeTabs(affected, true)) return
       await native.mutate('trash', path)
       close(affected)
-      update((s) => ({ recent: s.recent.filter((entry) => !inside(entry.path, path)), favorites: s.favorites.filter((entry) => !inside(entry.path, path)),
+      update((s) => ({ bookmarks: Object.fromEntries(Object.entries(s.bookmarks).filter(([p]) => !inside(p, path))),
+        recent: s.recent.filter((entry) => !inside(entry.path, path)), favorites: s.favorites.filter((entry) => !inside(entry.path, path)),
         expanded: s.expanded.filter((entry) => !inside(entry, path)) }))
     } else {
       const creating = action.startsWith('new')
@@ -373,8 +419,7 @@ export default function App() {
       { text: tr('file.newFolder'), run: () => safely(fileAction('new-directory', item)) },
     ] : []),
     { text: state().favorites.some((row) => row.path === item.path) ? tr('favorite.remove') : tr('favorite.add'),
-      run: () => update((s) => ({ favorites: s.favorites.some((r) => r.path === item.path) ?
-        s.favorites.filter((r) => r.path !== item.path) : [...s.favorites, item] })) },
+      run: () => toggleFavorite(item) },
     { text: tr('file.reveal'), run: () => safely(native.reveal(item.path)) },
     { text: tr('file.copyPath'), run: () => safely(navigator.clipboard.writeText(item.path)) },
     { text: tr('file.copyRelative'), run: () => {
@@ -477,8 +522,8 @@ export default function App() {
       selectTab(tabs[(tabs.findIndex((t) => t.path === active) + 1) % tabs.length].path) },
     { id: 'previous', title: tr('tabs.previous'), key: 'Ctrl+Shift+Tab', disabled: tabs.length < 2, run: () =>
       selectTab(tabs[(tabs.findIndex((t) => t.path === active) + tabs.length - 1) % tabs.length].path) },
-    { id: 'left', title: tr('sidebar.toggle'), key: 'Ctrl+B', run: () => update({ leftOpen: !leftOpen }) },
-    { id: 'right', title: tr('outline.toggle'), key: 'Ctrl+Shift+B', run: () => update({ rightOpen: !rightOpen }) },
+    { id: 'left', title: tr('sidebar.toggle'), key: 'Ctrl+B', run: toggleSidebar },
+    { id: 'right', title: tr('outline.toggle'), key: 'Ctrl+Shift+B', run: toggleOutline },
     { id: 'immersion', title: tr('focus.toggle'), key: 'Ctrl+Shift+L', run: () => setImmersive((v) => !v) },
     { id: 'edit', title: tr('editor.toggle'), disabled: !doc, run: toggleEdit },
     { id: 'read', title: tr('mode.read'), key: 'Ctrl+1', disabled: !doc || mode === 'read', run: () => safely(setMode('read')) },
@@ -493,17 +538,28 @@ export default function App() {
     { id: 'settings', title: tr('settings.title'), key: 'Ctrl+,', run: () => setModal('settings') },
   ]
   for (const command of commands) if (command.key && isMac) command.key = command.key.replace('Ctrl', 'Cmd')
+  const readingKeys = useRef<Record<string, () => void>>({})
+  readingKeys.current = doc && !modal && !find && !drawer && mode === 'read' ? {
+    f: () => setImmersive(value => !value), m: toggleBookmark, t: toggleOutline,
+  } : {}
   const commandRef = useRef(commands)
   commandRef.current = commands
   useEffect(() => {
     function keyboard(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || state().installingUpdate) return
-      if (event.key === 'Escape' && !questionRef.current) { setImmersive(false); return }
+      if (event.key === 'Escape' && !questionRef.current) { setImmersive(false); setDrawer(false); setRelated(null); return }
       const stroke = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt', event.shiftKey && 'Shift', event.key]
         .filter(Boolean).join('+').toLowerCase()
       const action = commandRef.current.find((command) => !command.disabled &&
         (state().settings.keys[command.id] ?? command.key)?.toLowerCase() === stroke)
-      if (action && !questionRef.current) { event.preventDefault(); action.run() }
+      if (questionRef.current) return
+      if (action) { event.preventDefault(); action.run(); return }
+      if (event.repeat || (event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [contenteditable], [role="menu"], [role="dialog"]'))) return
+      if (Object.hasOwn(readingKeys.current, stroke)) {
+        event.preventDefault()
+        readingKeys.current[stroke]()
+      }
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
@@ -530,96 +586,93 @@ export default function App() {
       update({ [side]: Math.min(side === 'left' ? 450 : 420, Math.max(172, (side === 'left' ? left : right) + 12 * direction)) })
     }}/>
   const display = rendered?.path === active ? rendered.value : null
+  const workspace = doc && tabs.length === 1 && roots.filter(root => inside(doc.path, root.path))
+    .sort((a, b) => b.path.length - a.path.length)[0]
   const viewStyle = {
     '--left': left + 'px', '--right': right + 'px', '--body-size': settings.fontSize + 'px',
     '--body-leading': settings.lineHeight, '--paragraph-gap': settings.paragraphGap + 'px', '--wide-limit': settings.maxWidth + 'px',
     ...(settings.fontFamily ? { '--body-font': settings.fontFamily } : {}),
     ...(settings.codeFont ? { '--mono-font': settings.codeFont } : {}),
-    ...(settings.accent ? { '--accent': settings.accent } : {}),
+    ...(settings.accent ? { '--accent': settings.accent, '--accent-text': settings.accent } : {}),
   } as CSSProperties
+  const logo = <svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32" fill="currentColor">
+    <path d="M3 8Q12 9 16 15v15Q11 24 3 24Z" opacity=".65"/>
+    <path d="M19 29Q18 21 22 13Q26 6 34 3C33 12 35 23 19 29Z"/>
+    <path d="M17 32Q19 22 29 11Q22 22 20 30Z" fill="var(--rail)"/>
+    <path d="M7 3q10 2 11 11Q14 9 8 8Z" fill="var(--bookmark)"/>
+  </svg>
   return <div className={'app-shell' + (immersive ? ' immersive' : '')} style={viewStyle}>
-    <header className="app-bar" inert={installingUpdate}>
-      <Leaf size={17}/><span className="app-name">LeafNote</span>
-      <Menu label={tr('app.menu')} items={commands.map((command) => ({ text: command.title, run: command.run, disabled: command.disabled }))}><MenuIcon size={16}/></Menu>
-      <span className="bar-gap"/>
-      <button className="icon-button" title={tr('sidebar.toggle')} onClick={() => update({ leftOpen: !leftOpen })}><PanelLeft size={16}/></button>
-      <button className="icon-button" aria-label={tr('nav.back')} onClick={() => go(-1)}><ArrowLeft size={15}/></button>
-      <button className="icon-button" aria-label={tr('nav.forward')} onClick={() => go(1)}><ArrowRight size={15}/></button>
-      <span className="spacer"/>
-      {immersive && <button className="tool-button" onClick={() => setImmersive(false)}>{tr('focus.exit')}</button>}
-      <button className="icon-button" title={tr('outline.togglePanel')} onClick={() => update({ rightOpen: !rightOpen })}><PanelRight size={16}/></button>
-    </header>
     <div className="workbench" inert={installingUpdate}>
-      {leftOpen && !immersive && <><Sidebar changed={changed} pick={(directory) => safely(pick(directory))}
-        closeAll={() => safely(closeTabs(tabs.map((tab) => tab.path)))}
-        settings={() => setModal('settings')} search={() => setModal('files')}
-        open={(path) => { setTarget(null); safely(open(path)) }} items={entries}/>{divider('left')}</>}
-      <main className="document-area">
-        {!!tabs.length && !immersive && <div className="tabbar" ref={reorder.bar} role="tablist" aria-label={tr('tabs.label')}>
-          {tabs.map((item, index) => <ContextMenu.Root key={item.path}>
-            <ContextMenu.Trigger asChild>
-              <div className={'tab' + (item.path === active ? ' active' : '')}
-                data-dragging={reorder.drop?.path === item.path || undefined}
-                data-drop={reorder.drop?.gap === index ? 'before' :
-                  reorder.drop?.gap === tabs.length && index === tabs.length - 1 ? 'after' : undefined}>
-                <button className="tab-label" role="tab" aria-selected={item.path === active} title={item.path}
-                  {...reorder.label(item.path)}><FileText size={15}/><span>{item.title}</span>
-                  {dirty(docs[item.path]) && <i className="dirty-dot" aria-label={tr('tabs.unsaved')}/>}
-                  {item.pinned && <Pin size={12}/>}</button>
-                <button className="icon-button tab-close" aria-label={tr('tabs.closeNamed', { title: item.title })}
-                  onClick={() => safely(closeTabs([item.path]))}><X size={14}/></button>
-              </div>
-            </ContextMenu.Trigger>
-            <ContextMenu.Portal><ContextMenu.Content className="menu">
-              <ContextMenu.Item onSelect={() => update((s) => ({ tabs: s.tabs.map((t) => t.path === item.path ? { ...t, pinned: !t.pinned } : t) }))}>
-                {item.pinned ? tr('tabs.unpin') : tr('tabs.pin')}
-              </ContextMenu.Item>
-              <ContextMenu.Item onSelect={() => safely(closeTabs([item.path]))}>{tr('common.close')}</ContextMenu.Item>
-              <ContextMenu.Item onSelect={() => safely(closeTabs(tabs.filter((tab) => tab.path !== item.path && !tab.pinned).map((tab) => tab.path)))}>
-                {tr('tabs.closeOthers')}</ContextMenu.Item>
-              <ContextMenu.Item onSelect={() => commands.find((c) => c.id === 'reopen')!.run()}>{tr('tabs.reopen')}</ContextMenu.Item>
-            </ContextMenu.Content></ContextMenu.Portal>
-          </ContextMenu.Root>)}
-          <button className="icon-button new-tab" title={tr('file.open')} onClick={() => safely(pick(false))}><FilePlus2 size={16}/></button>
-        </div>}
-        {!doc ? <div className="empty">
-          <div className="empty-mark"><Leaf size={32}/></div>
-          <h1>{active ? tab?.title ?? basename(active) : 'LeafNote'}</h1>
-          <p>{active ? translateError(tr, fileError) || tr('file.opening') : tr('home.read')}</p>
-          <div className="empty-actions">
-            {active && (fileError || loadError(active)) ?
-              <button className="secondary" onClick={() => safely(open(active))}>{tr('file.reopen')}</button> :
-              <><button className="secondary" onClick={() => safely(pick(false))}><FilePlus2 size={16}/>{tr('file.open')}</button>
-                <button className="secondary" onClick={() => safely(pick(true))}><FolderOpen size={16}/>{tr('folder.open')}</button></>}
+      {!immersive && (showLeft ? <>
+        {compact && <button className="drawer-shade" aria-label={tr('sidebar.toggle')} onClick={toggleSidebar}/>}
+        <Sidebar changed={changed} pick={(directory) => safely(pick(directory))}
+          closeAll={() => safely(closeTabs(tabs.map((tab) => tab.path)))}
+          settings={() => setModal('settings')} search={() => setModal('files')}
+          open={(path) => { setDrawer(false); setTarget(null); safely(open(path)) }} items={entries}>
+          <div className="brand">{logo}<span>LeafNote</span>
+            <button className="icon-button" title={tr('sidebar.toggle')} onClick={toggleSidebar}><PanelLeft size={18}/></button>
           </div>
-          {!active && <button className="drop-hint" onClick={() => safely(pick(false))}>{tr('home.drop')}</button>}
-        </div> : <>
-          {(doc.conflict || doc.missing) && <div className="conflict-banner" role="alert">
-            <span>{doc.missing ? tr('save.unavailable') :
-              tr('save.externalChange')}</span>
-            {!doc.missing && <>
-              <button onClick={() => safely(native.read(doc.path, doc.encoding).then((disk) =>
-                ask({ title: tr('save.compareTitle'), detail:
-                  tr('save.comparison', { draft: doc.draft.slice(0, 9000), disk: disk.text.slice(0, 9000) }), choices: [] })))}>
-                {tr('save.compare')}</button>
-              <button onClick={() => safely(ask({ title: tr('save.confirmReload'),
-                choices: [['reload', tr('save.reload')]] }).then(async (value) => { if (value) await reload(doc.path) }))}>{tr('save.reload')}</button>
-              <button onClick={() => safely(ask({ title: tr('save.confirmOverwrite'),
-                choices: [['overwrite', tr('save.overwrite')]] }).then(async (value) => { if (value) await save(doc.path, true) }))}>{tr('save.overwrite')}</button>
-            </>}
-            <button onClick={() => safely(output('markdown'))}>{tr('save.as')}</button>
+        </Sidebar>
+        {!compact && divider('left')}
+      </> : !compact && <div className="slim-rail">
+        {logo}
+        <button className="icon-button" title={tr('sidebar.toggle')} onClick={toggleSidebar}><PanelLeft size={19}/></button>
+        <button className="icon-button" title={tr('search.quick')} onClick={() => setModal('files')}><Search size={19}/></button>
+        <button className="icon-button" title={tr('settings.title')} onClick={() => setModal('settings')}><Settings2 size={19}/></button>
+      </div>)}
+      <div className="reading-area">
+        <header className="app-bar">
+          {compact && !immersive && <button className="icon-button" title={tr('sidebar.toggle')} onClick={toggleSidebar}><PanelLeft size={18}/></button>}
+          {!immersive && <>
+            <Menu label={tr('app.menu')} items={commands.map((command) => ({ text: command.title, run: command.run, disabled: command.disabled }))}><MenuIcon size={17}/></Menu>
+            <button className="icon-button history" aria-label={tr('nav.back')} onClick={() => go(-1)}><ArrowLeft size={16}/></button>
+            <button className="icon-button history" aria-label={tr('nav.forward')} onClick={() => go(1)}><ArrowRight size={16}/></button>
+          </>}
+          {!!tabs.length && !immersive && <div className="tabbar" ref={reorder.bar} role="tablist" aria-label={tr('tabs.label')}>
+            {doc && tabs.length === 1 && <span aria-hidden="true" className="breadcrumbs" title={doc.path}>
+              {workspace ? [workspace.title, ...parent(doc.path).slice(workspace.path.length).split(/[/\\]/).filter(Boolean)].join('  /  ') :
+                tr('sidebar.external')}  /
+            </span>}
+            {tabs.map((item, index) => <ContextMenu.Root key={item.path}>
+              <ContextMenu.Trigger asChild>
+                <div className={'tab' + (item.path === active ? ' active' : '')}
+                  data-dragging={reorder.drop?.path === item.path || undefined}
+                  data-drop={reorder.drop?.gap === index ? 'before' :
+                    reorder.drop?.gap === tabs.length && index === tabs.length - 1 ? 'after' : undefined}>
+                  <button className="tab-label" role="tab" aria-selected={item.path === active} title={item.path}
+                    {...reorder.label(item.path)}><span>{item.title}</span>
+                    {dirty(docs[item.path]) && <i className="dirty-dot" aria-label={tr('tabs.unsaved')}/>}
+                    {item.pinned && <Pin size={12}/>}</button>
+                  <button className="icon-button tab-close" aria-label={tr('tabs.closeNamed', { title: item.title })}
+                    onClick={() => safely(closeTabs([item.path]))}><X size={14}/></button>
+                </div>
+              </ContextMenu.Trigger>
+              <ContextMenu.Portal><ContextMenu.Content className="menu">
+                <ContextMenu.Item onSelect={() => update((s) => ({ tabs: s.tabs.map((t) => t.path === item.path ? { ...t, pinned: !t.pinned } : t) }))}>
+                  {item.pinned ? tr('tabs.unpin') : tr('tabs.pin')}
+                </ContextMenu.Item>
+                <ContextMenu.Item onSelect={() => safely(closeTabs([item.path]))}>{tr('common.close')}</ContextMenu.Item>
+                <ContextMenu.Item onSelect={() => safely(closeTabs(tabs.filter((tab) => tab.path !== item.path && !tab.pinned).map((tab) => tab.path)))}>
+                  {tr('tabs.closeOthers')}</ContextMenu.Item>
+                <ContextMenu.Item onSelect={() => commands.find((c) => c.id === 'reopen')!.run()}>{tr('tabs.reopen')}</ContextMenu.Item>
+              </ContextMenu.Content></ContextMenu.Portal>
+            </ContextMenu.Root>)}
+            <button className="icon-button new-tab" title={tr('file.open')} onClick={() => safely(pick(false))}><FilePlus2 size={16}/></button>
           </div>}
-          {failure && mode !== 'source' && <div className="conflict-banner" role="alert" title={failure}>
-            {tr('reader.formatError')}
-            {mode === 'read' ? <button onClick={toggleEdit}>{tr('editor.enter')}</button> :
-              <button onClick={() => safely(setMode('source'))}>{tr('editor.toSource')}</button>}
-          </div>}
-          <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target} scroller={scroller}
-            renderedSource={rendered?.path === doc.path ? rendered.source : undefined}
-            find={find} setFind={setFind} resolveWiki={resolveWiki} onLink={(href, source) => safely(link(href, source))}
-            nav={(where) => safely(navigate(where))} onPosition={onPosition}
-            saving={() => { if (!questionRef.current) safely(save(doc.path)) }} mode={mode} setMode={(value) => safely(setMode(value))}
-            toggleEdit={toggleEdit} locked={installingUpdate} hideTools={immersive}
+          <span className="spacer"/>
+          {doc && <button className="icon-button" aria-pressed={immersive} title={tr(immersive ? 'focus.exit' : 'focus.toggle')}
+            onClick={() => setImmersive(!immersive)}>{immersive ? <Minimize size={18}/> : <Scan size={18}/>}</button>}
+          <Appearance dark={dark}/>
+          {!immersive && <button className="icon-button" title={tr('outline.togglePanel')} aria-pressed={rightOpen || !!related}
+            onClick={toggleOutline}><PanelRight size={18}/></button>}
+          {doc && mode === 'read' && <button className="icon-button bookmark-button" title={tr(marked ? 'reader.removeMark' : 'reader.mark')}
+            aria-pressed={marked} onClick={toggleBookmark}><Bookmark size={18} fill={marked ? 'currentColor' : 'none'}/></button>}
+          {doc && !immersive && <button className="icon-button favorite-button" aria-pressed={favorite}
+            title={tr(favorite ? 'favorite.remove' : 'favorite.add')}
+            onClick={() => toggleFavorite({ path: doc.path, title: doc.title, directory: false })}>
+            <Star size={18} fill={favorite ? 'currentColor' : 'none'}/>
+          </button>}
+          {doc && !immersive && <DocumentTools mode={mode} toggleEdit={toggleEdit} locked={installingUpdate}
             extras={[
               { text: tr('focus.toggle'), run: () => setImmersive((value) => !value) },
               { text: tr('common.save'), run: () => safely(save(doc.path)), disabled: !dirty(doc) || !!doc.conflict },
@@ -640,14 +693,63 @@ export default function App() {
               { text: tr('export.html'), run: () => safely(output('html')), disabled: printing },
               { text: tr('export.pdf'), run: () => safely(output('pdf')), disabled: printing },
               { text: tr('export.print'), run: () => safely(output('print')), disabled: printing },
-            ]}/>
-        </>}
-      </main>
-      {rightOpen && !immersive && <>{divider('right')}<Outline rendered={display} active={position.heading} progress={doc ? position.progress : 0}
-        collapsed={folds} setCollapsed={(id) => setFolds((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id])}
-        jump={(anchor) => active && safely(navigate({ path: active, anchor }))}/></>}
+            ]}/>}
+        </header>
+        <div className="reading-body">
+          <main className="document-area">
+            {!doc ? <div className="empty">
+              <div className="empty-mark"><Leaf size={32}/></div>
+              <h1>{active ? tab?.title ?? basename(active) : 'LeafNote'}</h1>
+              <p>{active ? translateError(tr, fileError) || tr('file.opening') : tr('home.read')}</p>
+              <div className="empty-actions">
+                {active && (fileError || loadError(active)) ?
+                  <button className="secondary" onClick={() => safely(open(active))}>{tr('file.reopen')}</button> :
+                  <><button className="secondary" onClick={() => safely(pick(false))}><FilePlus2 size={16}/>{tr('file.open')}</button>
+                    <button className="secondary" onClick={() => safely(pick(true))}><FolderOpen size={16}/>{tr('folder.open')}</button></>}
+              </div>
+              {!active && <button className="drop-hint" onClick={() => safely(pick(false))}>{tr('home.drop')}</button>}
+            </div> : <>
+              {(doc.conflict || doc.missing) && <div className="conflict-banner" role="alert">
+                <span>{doc.missing ? tr('save.unavailable') :
+                  tr('save.externalChange')}</span>
+                {!doc.missing && <>
+                  <button onClick={() => safely(native.read(doc.path, doc.encoding).then((disk) =>
+                    ask({ title: tr('save.compareTitle'), detail:
+                      tr('save.comparison', { draft: doc.draft.slice(0, 9000), disk: disk.text.slice(0, 9000) }), choices: [] })))}>
+                    {tr('save.compare')}</button>
+                  <button onClick={() => safely(ask({ title: tr('save.confirmReload'),
+                    choices: [['reload', tr('save.reload')]] }).then(async (value) => { if (value) await reload(doc.path) }))}>{tr('save.reload')}</button>
+                  <button onClick={() => safely(ask({ title: tr('save.confirmOverwrite'),
+                    choices: [['overwrite', tr('save.overwrite')]] }).then(async (value) => { if (value) await save(doc.path, true) }))}>{tr('save.overwrite')}</button>
+                </>}
+                <button onClick={() => safely(output('markdown'))}>{tr('save.as')}</button>
+              </div>}
+              {failure && mode !== 'source' && <div className="conflict-banner" role="alert" title={failure}>
+                {tr('reader.formatError')}
+                {mode === 'read' ? <button onClick={toggleEdit}>{tr('editor.enter')}</button> :
+                  <button onClick={() => safely(setMode('source'))}>{tr('editor.toSource')}</button>}
+              </div>}
+              <DocumentView key={doc.path} doc={doc} rendered={display} dark={dark} target={target} scroller={scroller}
+                renderedSource={rendered?.path === doc.path ? rendered.source : undefined}
+                find={find} setFind={setFind} resolveWiki={resolveWiki} onLink={(href, source) => safely(link(href, source))}
+                nav={(where) => safely(navigate(where))} onPosition={onPosition}
+                saving={() => { if (!questionRef.current) safely(save(doc.path)) }} mode={mode} setMode={(value) => safely(setMode(value))}
+                locked={installingUpdate} hideTools={immersive}/>
+            </>}
+          </main>
+          {(rightOpen || related) && !immersive && <>{divider('right')}
+            {related ? <RelatedNote key={related.path + '#' + related.anchor} location={related}
+              close={() => setRelated(null)} open={() => safely(navigate(related))}/> :
+              <Outline rendered={display} active={position.heading} progress={doc ? position.progress : 0}
+                saved={bookmark ?? (resume?.top ? resume : undefined)} bookmarked={!!bookmark}
+                restore={pos => active && safely(navigate({ path: active, anchor: pos.heading, offset: pos.offset, top: pos.top }))}
+                collapsed={folds} setCollapsed={(id) => setFolds((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id])}
+                jump={(anchor) => active && safely(navigate({ path: active, anchor }))}/>}
+          </>}
+        </div>
+      </div>
     </div>
-    {modal === 'settings' && <SettingsPanel close={() => setModal(null)} report={report} commands={commands} updater={updater}/>}
+    {modal === 'settings' && <SettingsPanel dark={dark} close={() => setModal(null)} report={report} commands={commands} updater={updater}/>}
     {modal && modal !== 'settings' && <SearchPanel key={modal} mode={modal} commands={commands} close={() => setModal(null)}
       choose={(hit) => safely(navigate({ path: hit.path, line: hit.line ?? undefined }))}/>}
     {question && <Modal open close={() => answer(null)} title={question.title} className="question-modal">

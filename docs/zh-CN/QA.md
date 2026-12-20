@@ -8,7 +8,7 @@
 |---|---|
 | Markdown 扩展、脚本过滤、中文锚点、源位置、混合换行、侧栏顺序 | `pnpm test` |
 | 访问授权、UTF-16 BOM、编码保留、写入版本冲突 | `cargo test --locked --manifest-path src-tauri/Cargo.toml` |
-| 设置、语言、侧栏、命令面板、标签拖动、大纲自适应和定位 | `pnpm test:e2e` |
+| 日夜纸色、语言、侧栏、命令面板、标签拖动、书签、关联笔记预览、大纲自适应和定位 | `pnpm test:e2e` |
 | 工作空间与外部文件、真实 Markdown 渲染、文件搜索、图片、跨目录链接、冲突、保存、会话恢复 | `node tests/desktop.mjs` |
 | Windows 安装包 | `pnpm tauri build --ci` |
 
